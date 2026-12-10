@@ -22,7 +22,7 @@ fn sha1_blocks(state: u32[5]&, data: const u8[:]) {
     if !sha1_blocks_c(state, data) { sha1_rounds(state, data); }
 }
 
-extern "gh_sha1_blocks" fn sha1_blocks_c(state: u32[5]&, data: const u8[:]) -> bool;
+extern fn sha1_blocks_c(state: u32[5]&, data: const u8[:]) -> bool = "gh_sha1_blocks";
 
 // sha1_blocks in Goose, with the schedule kept 16 words at a time as in
 // sha256_rounds.

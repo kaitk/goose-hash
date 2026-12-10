@@ -39,7 +39,7 @@ fn sha256_update(s: Sha256&, data: const u8[:]) {
     var at = 0;
     if s.nbuf > 0 {
         at = min(64 - s.nbuf, data.len);
-        copy_into(s.buf[s.nbuf..s.nbuf + at], data[..at]);
+        copy_from(s.buf[s.nbuf..s.nbuf + at], data[..at]);
         s.nbuf += at;
         guard s.nbuf == 64 else { return; }
         sha256_blocks(s.h, s.buf);
@@ -48,7 +48,7 @@ fn sha256_update(s: Sha256&, data: const u8[:]) {
     let whole = (data.len - at) & ~63;
     sha256_blocks(s.h, data[at..at + whole]);
     at += whole;
-    copy_into(s.buf[..data.len - at], data[at..]);
+    copy_from(s.buf[..data.len - at], data[at..]);
     s.nbuf = data.len - at;
 }
 
@@ -75,7 +75,7 @@ fn sha256_blocks(state: u32[8]&, data: const u8[:]) {
     if !sha256_blocks_c(state, data) { sha256_rounds(state, data); }
 }
 
-extern "gh_sha256_blocks" fn sha256_blocks_c(state: u32[8]&, data: const u8[:]) -> bool;
+extern fn sha256_blocks_c(state: u32[8]&, data: const u8[:]) -> bool = "gh_sha256_blocks";
 
 // sha256_blocks in Goose. The message schedule is kept 16 words at a time;
 // every index is a round number masked to the array, so no check is left in

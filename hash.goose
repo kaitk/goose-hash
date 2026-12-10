@@ -16,7 +16,7 @@ import .random;
 // the package's own rounds: true where the CPU has them, unless the
 // environment variable GOOSE_HASH_PORTABLE is set to anything but 0 when the
 // process first hashes. The answer holds for the life of the process.
-extern "gh_sha_instructions" fn sha_instructions() -> bool;
+extern fn sha_instructions() -> bool = "gh_sha_instructions";
 
 // Whether a and b hold the same bytes, taking a time that depends on their
 // lengths and not on where they differ: for checking a MAC against the one
@@ -50,7 +50,7 @@ fn store_be32(s: u8[:], i: i64, v: u32) {
 // §5.1.1): the blocks, and their length, 64 or 128.
 fn final_blocks(tail: const u8[:], total: u64) -> u8[128], i64 {
     var out: u8[128] = [0; 128];
-    copy_into(out[..tail.len], tail);
+    copy_from(out[..tail.len], tail);
     out[tail.len] = 0x80;
     let n = if tail.len < 56 { 64 } else { 128 };
     let bits = total << 3;

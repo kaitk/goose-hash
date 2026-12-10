@@ -15,9 +15,9 @@ fn hmac_sha256_start(key: const u8[:]) -> HmacSha256 {
     var k: u8[64] = [0; 64];
     if key.len > 64 {
         let d = sha256(key);
-        copy_into(k[..32], d);
+        copy_from(k[..32], d);
     } else {
-        copy_into(k[..key.len], key);
+        copy_from(k[..key.len], key);
     }
     var m = HmacSha256 { inner: Sha256 { .. }, outer: Sha256 { .. } };
     var padded: u8[64] = [0; 64];
@@ -88,7 +88,7 @@ fn pbkdf2_sha256(out: u8[:], password: const u8[:], salt: const u8[:], iteration
         var u = hmac_sha256_finish(first);
         var t = u;
         for r in 1..iterations {
-            copy_into(msg[..32], u);
+            copy_from(msg[..32], u);
             var h = key.inner.h;
             sha256_blocks(h, msg);
             for v, i in h { store_be32(msg, 4 * i, v); }
@@ -98,7 +98,7 @@ fn pbkdf2_sha256(out: u8[:], password: const u8[:], salt: const u8[:], iteration
             for x, i in u { t[i] ^= x; }
         }
         let take = min(32, out.len - at);
-        copy_into(out[at..at + take], t[..take]);
+        copy_from(out[at..at + take], t[..take]);
         at += take;
     }
 }

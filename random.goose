@@ -11,4 +11,4 @@ fn random_bytes(out: u8[:]) {
     guard random_bytes_c(out) else { abort("hash::random_bytes: the OS's secure random source failed"); }
 }
 
-extern "gh_random_bytes" fn random_bytes_c(out: u8[:]) -> bool;
+extern fn random_bytes_c(out: u8[:]) -> bool = "gh_random_bytes";
