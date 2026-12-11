@@ -47,3 +47,24 @@ bench/build.sh
 bench/run.sh
 OPENSSL_armcap=0 bench/run.sh
 ```
+
+### The SHA instructions inlined, against `9479dac`
+
+2026-12-11, on macOS 27.2.1 (Darwin 27.2.0) with Goose `v2026.6`, Apple clang 21.0.0
+(`clang-2100.4.1.1`), and OpenSSL 4.0.3. `main` at `9479dac` calls `shim/sha.c` as a
+separately compiled object; the change compiles `shim/sha.h` into the program's own C
+([decisions](decisions.md)), and skips the call where there are no whole blocks.
+`bench/build.sh`, then `bench/run.sh` with 10 runs per row, for each in turn. Other
+agents were busy on the machine: load average was 13.6 before the first run and 9.9
+after the second. Medians, in nanoseconds a call:
+
+| Case | `9479dac` | inlined | libcrypto | change |
+|---|---:|---:|---:|---:|
+| `sha1-60` | 57 | 55 | 142 | −4% |
+| `sha256-64` | 53 | 52 | 121 | −2% |
+| `sha256-1m` | 499,675 | 496,895 | 439,920 | −1% |
+| `pbkdf2-4096` | 370,800 | 299,780 | 466,720 | −19% |
+
+libcrypto's column is from the second run; the first gave 140, 122, 445,270, and
+459,280. PBKDF2 calls the compression function twice per iteration, 8,192 times a
+call, which is where the call's cost showed; 1 MB takes all its blocks in one call.

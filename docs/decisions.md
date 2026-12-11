@@ -39,6 +39,22 @@ with its reason and the trade-off that matters.
   time; and taking SHA from OpenSSL through goose-tls, rejected above. The trade-off:
   a program that imports the package now needs a C compiler for its C, which
   `goose build` needs anyway, and the C is the package's to keep correct on each CPU.
+- **The SHA instructions' C in the program's own C (2026-12-11).** `shim/sha.h`
+  holds the compression functions, and `hash.build` lists it in `c_headers`, so
+  `goose build` compiles them as static functions into the program's C and the C
+  compiler inlines them into the Goose code that calls them. `shim/sha.c` includes
+  the same header once more as external functions, for the library `goose run`
+  loads: TinyCC, which compiles a program run in process, has no intrinsics, so
+  there the header defines nothing. Reason: through a separately compiled object,
+  each call is opaque to the compiler, which then keeps the caller's state in memory
+  around it; inlined, PBKDF2-HMAC-SHA-256 at 4,096 iterations runs 19% faster on an
+  M1 Pro, and 60- and 64-byte hashes 2 to 4%
+  ([measurements](results-history.md#the-sha-instructions-inlined-against-9479dac)).
+  goose-crypto's `bignum/src/cpu.h` and `cpu.c` take the same shape. Rejected:
+  keeping the object file, which leaves that time on every login. The trade-off: the
+  header shares the program's C, so all its names start with `gh_` or `GH_` and it
+  declares the one Windows function it calls instead of including `windows.h`; and
+  a native build still compiles and links `shim/sha.c`, whose copy it doesn't call.
 - **The OS's secure random source, in C for now (2026-10-19).** This extends the C
   allowance above to a second purpose that Goose can't reach on every platform: the
   OS's cryptographically secure random bytes. `hash::random_bytes(out)` fills a slice

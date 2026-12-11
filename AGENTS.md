@@ -87,8 +87,9 @@ Several agents work in these repositories at once (2026-10-20).
 - The package is Goose, and imports no other package. Its exceptions are two C files
   built through `hash.build`, for what Goose can't reach yet
   ([decisions](docs/decisions.md), 2026-10-19). Nothing else goes in C.
-  - `shim/sha.c`: SHA-1's and SHA-256's compression functions on the CPU's SHA
-    instructions. The Goose rounds stay as the fallback, tested with
+  - `shim/sha.h`, with `shim/sha.c` compiling it for `goose run`: SHA-1's and
+    SHA-256's compression functions on the CPU's SHA instructions, inlined into the
+    program's own C. The Goose rounds stay as the fallback, tested with
     `GOOSE_HASH_PORTABLE=1`, and the C goes away once Goose's stdlib has SHA on the
     instructions (task 003).
   - `shim/random.c`: the OS's secure random source, for `random_bytes`. It never

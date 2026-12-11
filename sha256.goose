@@ -46,8 +46,10 @@ fn sha256_update(s: Sha256&, data: const u8[:]) {
         s.nbuf = 0;
     }
     let whole = (data.len - at) & ~63;
-    sha256_blocks(s.h, data[at..at + whole]);
-    at += whole;
+    if whole > 0 {
+        sha256_blocks(s.h, data[at..at + whole]);
+        at += whole;
+    }
     copy_from(s.buf[..data.len - at], data[at..]);
     s.nbuf = data.len - at;
 }

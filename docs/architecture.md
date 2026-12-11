@@ -86,13 +86,15 @@ the state, which is why the state can go on.
 ARMv8 and x86-64 have instructions that run four rounds of SHA-256, or of SHA-1, at
 once, and update the message schedule. Goose can't express them
 ([findings](goose-findings.md#goose-has-no-sha-instructions)), so the package carries
-them in C until Goose's stdlib does ([decisions](decisions.md)). `hash.build` has
-`goose build` compile `shim/sha.c` with the program. It holds SHA-1's and SHA-256's
-compression functions on ARMv8's `SHA1*` and `SHA256*` instructions and on x86-64's
-SHA-NI, which `sha1_blocks` and `sha256_blocks` call through `extern fn` with all of a
-call's blocks at once. Each C function that uses the instructions is compiled for
-them by a target attribute of its own, so the program needs no `-march` flag and runs
-on any CPU of its architecture.
+them in C until Goose's stdlib does ([decisions](decisions.md)). `shim/sha.h` holds
+SHA-1's and SHA-256's compression functions on ARMv8's `SHA1*` and `SHA256*`
+instructions and on x86-64's SHA-NI, which `sha1_blocks` and `sha256_blocks` call
+through `extern fn` with all of a call's blocks at once. `hash.build` lists the header
+in `c_headers`, so `goose build` compiles it into the program's own C, where the C
+compiler inlines it into those calls; `shim/sha.c` compiles it once more for a
+program that `goose run` runs in process. Each C function that uses the instructions
+is compiled for them by a target attribute of its own, so the program needs no
+`-march` flag and runs on any CPU of its architecture.
 
 Whether the CPU has the instructions is checked once per process, on the first block
 hashed:

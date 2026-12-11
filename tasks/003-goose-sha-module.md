@@ -9,7 +9,7 @@ package as a stopgap ([decisions](../docs/decisions.md)); the lasting fix belong
 Goose, and the shim goes once the pin has it. This task writes the proposal for
 Goose's maintainer, with the prior art and the numbers, and builds a working version
 on a branch of `kaitk/goose`, as goose-http's proposals #37, #38, and #39 were. Task
-004's `shim/sha.c` is the prototype: its rounds, its CPU checks, and its tests on and
+004's `shim/sha.h` is the prototype: its rounds, its CPU checks, and its tests on and
 off the instructions.
 
 ## What Goose has now

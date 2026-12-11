@@ -136,7 +136,8 @@ which is in the public domain. The Goose code implements FIPS 180-4, RFC 2104, a
 ```text
 hash.goose     the package's entry: equal, and what SHA-1 and SHA-256 share
 hash.build     the sidecar that has goose build compile shim/
-shim/sha.c     SHA-1's and SHA-256's rounds on the CPU's SHA instructions
+shim/sha.h     SHA-1's and SHA-256's rounds on the CPU's SHA instructions
+shim/sha.c     sha.h compiled on its own, for a program goose run runs
 shim/random.c  the OS's secure random source
 sha1.goose     SHA-1
 sha256.goose   SHA-256, one-shot and streaming

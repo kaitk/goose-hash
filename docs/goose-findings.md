@@ -77,7 +77,7 @@ let t1 = h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + (g ^ (e & (f ^ g))) + k[
 let t2 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & bb) | (c & (a | bb)));
 ```
 
-Workaround: `shim/sha.c` runs the rounds on the instructions in C, through
+Workaround: `shim/sha.h` runs the rounds on the instructions in C, through
 `hash.build` and `extern fn` ([decisions](decisions.md)), with the package's Goose
 rounds as the fallback. On the M1 Pro, SHA-256 of 1 MB then runs at 2,146 MB/s, and a
 SCRAM login's PBKDF2 takes 0.36 ms, where the Goose rounds take 1.79 ms

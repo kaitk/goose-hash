@@ -1,8 +1,9 @@
 # Development
 
-The package is Goose and two C files, `shim/sha.c` and `shim/random.c`, which
-`goose build` compiles with the program through `hash.build`, so it builds wherever the
-Goose compiler and a C compiler do.
+The package is Goose and C for two purposes: `shim/sha.h`, which `goose build`
+compiles into the program's own C, with `shim/sha.c` compiling it for `goose run`; and
+`shim/random.c`. `hash.build` names them, so the package builds wherever the Goose
+compiler and a C compiler do.
 
 ## Where it has run
 
@@ -41,9 +42,10 @@ What hasn't been checked:
   way to cause. On Linux, `random_bytes` needs kernel 3.17 or later, with glibc 2.25
   or musl 1.1.20 or later; an older kernel makes it abort
   ([architecture](architecture.md#random-bytes)).
-- `shim/sha.c`'s MSVC branch of the cached CPU check, `_InterlockedCompareExchange`
+- `shim/sha.h`'s MSVC branch of the cached CPU check, `_InterlockedCompareExchange`
   and `_InterlockedExchange`, which only review has checked: MSVC hasn't compiled it
-  since (2026-10-19).
+  since (2026-10-19). Nor has anything compiled its declaration of
+  `IsProcessorFeaturePresent`, for Windows on arm64 (2026-12-11).
 - Linux on arm64 without the SHA instructions, where the check must fall back; the
   fallback itself is tested with `GOOSE_HASH_PORTABLE=1`.
 
@@ -230,7 +232,7 @@ CC=/tmp/cc-san python3 test/run_tests.py
 ```
 
 `test/sha/sha256_unaligned.goose` hashes through states that sit unaligned in a packed
-struct, which a misaligned access in `shim/sha.c` makes such a run abort. All tests
+struct, which a misaligned access in `shim/sha.h` makes such a run abort. All tests
 passed this way on macOS on arm64 and on Linux on arm64 (2026-10-19).
 
 To try one case by hand:
