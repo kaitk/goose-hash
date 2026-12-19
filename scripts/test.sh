@@ -24,7 +24,8 @@ step() {
 }
 
 step "goose format --check"
-"$goose" format --check "$root"
+# Not build/, where the release's own packages aren't in the layout.
+"$goose" format --check "$root"/*.goose "$root/test" "$root/bench"
 
 for f in "$root"/test/*.goose "$root"/bench/*.goose; do
     [ -f "$f" ] || continue
