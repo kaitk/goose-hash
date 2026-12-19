@@ -1,8 +1,9 @@
 // Times one of the benchmark's cases with OpenSSL's libcrypto, the way
 // bench/bench.goose does with the package: RUNS runs, each of a fixed number of
 // calls on the same input, timed together. The hashes go through EVP_Digest,
-// the one-shot call `openssl speed -evp` times too, and PBKDF2 through
-// PKCS5_PBKDF2_HMAC. Needs OpenSSL 3 or later.
+// the one-shot call `openssl speed -evp` times too, PBKDF2 through
+// PKCS5_PBKDF2_HMAC, and scrypt through EVP_PBE_scrypt. Needs OpenSSL 3 or
+// later.
 //
 //   ref CASE RUNS
 //
@@ -27,12 +28,13 @@ static int by_value(const void *a, const void *b) {
 
 int main(int argc, char **argv) {
     if (argc != 3) {
-        fprintf(stderr, "usage: ref sha1-60|sha256-64|sha256-1m|pbkdf2-4096 RUNS\n");
+        fprintf(stderr, "usage: ref sha1-60|sha256-64|sha256-1m|pbkdf2-4096|scrypt-16 RUNS\n");
         return 2;
     }
     const char *name = argv[1];
     int runs = atoi(argv[2]);
     long size, calls;
+    int scrypt = 0;
     const char *md_name = "SHA256";
     if (!strcmp(name, "sha1-60")) {
         size = 60, calls = 1000000, md_name = "SHA1";
@@ -42,6 +44,8 @@ int main(int argc, char **argv) {
         size = 1 << 20, calls = 200;
     } else if (!strcmp(name, "pbkdf2-4096")) {
         size = 8, calls = 100;
+    } else if (!strcmp(name, "scrypt-16")) {
+        size = 8, calls = 4, scrypt = 1;
     } else {
         fprintf(stderr, "unknown case\n");
         return 2;
@@ -62,7 +66,12 @@ int main(int argc, char **argv) {
     for (int r = 0; r < runs; r++) {
         double t = now_ns();
         for (long i = 0; i < calls; i++) {
-            if (size == 8) {
+            if (scrypt) {
+                // maxmem above the 64 MiB table and the 2 KiB of blocks: its
+                // default, 32 MiB, refuses N = 2^16 at r = 8.
+                EVP_PBE_scrypt((const char *)data, size, (const unsigned char *)salt,
+                               strlen(salt), 1 << 16, 8, 2, 128 << 20, out, 32);
+            } else if (size == 8) {
                 PKCS5_PBKDF2_HMAC((const char *)data, size, (const unsigned char *)salt,
                                   strlen(salt), 4096, md, 32, out);
             } else {

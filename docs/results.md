@@ -79,6 +79,26 @@ bench/run.sh
 GOOSE_HASH_PORTABLE=1 OPENSSL_armcap=0 bench/run.sh
 ```
 
+### scrypt at N = 2^16, r = 8, p = 2
+
+2026-12-20, package code at the commit that adds scrypt, on `1df6cc7`; macOS 27.3
+(Darwin 27.3.0), Goose `v2026.6` (`052dc6f`), Apple clang 21.0.0
+(`clang-2100.5.3.3`), and OpenSSL 4.0.3 from Homebrew. `bench/build.sh`, then
+`CASES=scrypt-16 RUNS=5 bench/run.sh`: 5 runs of 4 calls each, 32 bytes of scrypt
+from an 8-byte password and a 16-byte salt, `scrypt_hash`'s defaults. `ref` calls
+`EVP_PBE_scrypt` with a 128 MiB memory limit. Another agent's builds were running:
+load average was 5.5 before the run.
+
+| Case | Library | ms a call, median | ms a call, best |
+|---|---|---:|---:|
+| `scrypt-16` | goose | 255 | 253 |
+| `scrypt-16` | libcrypto | 329 | 292 |
+
+The package takes 0.78 of OpenSSL's time. scrypt's time is Salsa20/8's, not
+SHA-256's: its two PBKDF2 calls have one iteration each, so the SHA instructions
+don't matter here. A run without them met a load spike from other builds (load
+average 16), so it isn't recorded.
+
 ## AMD Ryzen 7 5800X3D, Linux in WSL2 and Windows
 
 - AMD Ryzen 7 5800X3D (8 cores, 16 threads, Zen 3, with SHA-NI), Windows 11 Pro

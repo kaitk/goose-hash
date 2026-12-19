@@ -5,8 +5,9 @@ Writes N random cases of each operation to build/digest (test/digest.goose) in
 one run, and fails on the first answer that differs from Python's: SHA-1,
 SHA-256, and HMAC-SHA-256 one-shot, SHA-256 and HMAC-SHA-256 streamed with the
 input cut at random offsets, PBKDF2-HMAC-SHA-256 at random iteration counts and
-lengths, and the compare on equal slices, slices that differ in one byte, and
-slices of different lengths. Lengths cluster around the 64-byte block, where
+lengths, the compare on equal slices, slices that differ in one byte, and
+slices of different lengths, and scrypt at N up to 256, r up to 4, and p up to
+3. Lengths cluster around the 64-byte block, where
 padding takes one block or two and an HMAC key is hashed first; a few inputs run
 to 100 KB. Seeded for repeatability.
 
@@ -78,6 +79,13 @@ def cases(r, n):
         elif kind == 2:
             b = b + b"\x00" if r.random() < 0.5 or not b else b[:-1]
         yield f"equal {h(a)} {h(bytes(b))}", "1" if a == bytes(b) else "0"
+
+        n = 1 << r.randrange(1, 9)
+        br = r.randrange(1, 5)
+        p = r.randrange(1, 4)
+        size = r.choice((16, 32, 33, 64, r.randrange(1, 100)))
+        dk = hashlib.scrypt(password, salt=salt, n=n, r=br, p=p, dklen=size)
+        yield f"scrypt {h(password)} {h(salt)} {n} {br} {p} {size}", dk.hex()
     # Postgres's default iteration count, as SCRAM-SHA-256 uses it.
     yield ("pbkdf2 70656e63696c 41a4ca9ce7b39d9ef3b1 4096 32",
            hashlib.pbkdf2_hmac("sha256", b"pencil", bytes.fromhex("41a4ca9ce7b39d9ef3b1"),

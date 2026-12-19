@@ -13,7 +13,9 @@ it or another implementation, this page names it.
 | RFC 8018, *PKCS #5 v2.1*, §5.2 | PBKDF2: its blocks, their index, and the XOR of every iteration |
 | NIST's *Examples with Intermediate Values* for FIPS 180 | SHA-1 and SHA-256 test vectors, the million-`a` input among them |
 | RFC 4231 | HMAC-SHA-256 test cases 1 to 7 |
-| RFC 7914, §11 | PBKDF2-HMAC-SHA-256 test vectors |
+| RFC 7914, *The scrypt Password-Based Key Derivation Function*, §2 to §6 | scrypt: its parameter bounds, the Salsa20/8 core, BlockMix, ROMix, and Integerify |
+| RFC 7914, §8 to §12 | Test vectors for the Salsa20/8 core, BlockMix, ROMix, PBKDF2-HMAC-SHA-256, and scrypt |
+| The [PHC string format](https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md) | The `$scrypt$ln=…,r=…,p=…$<salt>$<key>` string, its decimals, and its base64 without padding |
 | RFC 6455, §1.3 | The WebSocket handshake example |
 
 Two techniques are common practice rather than any one library's:

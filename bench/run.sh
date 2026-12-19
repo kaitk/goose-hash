@@ -5,8 +5,8 @@
 # and the median as MB/s (10^6 bytes of input a second). bench/build.sh builds
 # what it runs.
 #
-# CASES (default: all four) picks among sha1-60, sha256-64, sha256-1m, and
-# pbkdf2-4096. RUNS (default 10). SECONDS_EACH (default 1), the length of each
+# CASES (default: all five) picks among sha1-60, sha256-64, sha256-1m,
+# pbkdf2-4096, and scrypt-16. RUNS (default 10). SECONDS_EACH (default 1), the length of each
 # `openssl speed` run.
 set -eu
 # awk prints decimal commas under some locales.
@@ -15,12 +15,12 @@ export LC_ALL=C
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=$root/build/bench
 runs=${RUNS:-10}
-cases=${CASES:-"sha1-60 sha256-64 sha256-1m pbkdf2-4096"}
+cases=${CASES:-"sha1-60 sha256-64 sha256-1m pbkdf2-4096 scrypt-16"}
 seconds=${SECONDS_EACH:-1}
 
 row() { # case bytes lib median best
     awk -v c="$1" -v n="$2" -v l="$3" -v m="$4" -v b="$5" 'BEGIN {
-        rate = c ~ /^pbkdf2/ ? "–" : sprintf("%.0f", n / m * 1e3)
+        rate = c ~ /^(pbkdf2|scrypt)/ ? "–" : sprintf("%.0f", n / m * 1e3)
         printf "| %s | %s | %.0f | %.0f | %s |\n", c, l, m, b, rate
     }'
 }

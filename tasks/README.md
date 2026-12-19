@@ -53,4 +53,5 @@ Archived: task 001 built what goose-http's WebSocket (its task 054) and
 goose-postgres's task 001 waited on, and task 004 put SHA-1 and SHA-256 on the CPU's
 SHA instructions through a C shim, the largest part of the gap to OpenSSL. Task 005
 added `random_bytes`, from the OS's secure source through C, for goose-postgres's
-SCRAM client nonce.
+SCRAM client nonce. Task 006 added scrypt and its PHC string, for applications on
+Plod that store passwords.

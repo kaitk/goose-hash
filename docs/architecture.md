@@ -53,6 +53,20 @@ can be compared with `==` or sliced to a `u8[:]`.
   caller that takes the count from an untrusted source, such as a server's SCRAM
   challenge, must cap it. SCRAM-SHA-256's `SaltedPassword` (RFC 7677) is 32 bytes of
   it.
+- `hash::scrypt(out, password, salt, n, r, p)`: scrypt (RFC 7914). It fills the `u8[:]`
+  slice `out` with the key derived at cost `n`, block size `r`, and parallelism `p`.
+  RFC 7914 §2's bounds hold: `n` a power of 2 above 1 and below 2^(16`r`), and `r`
+  and `p` positive with `r` × `p` below 2^30. Other values abort the program before
+  anything is derived. It holds 128 × `r` × `n` bytes for its table, and 128 × `r`
+  × `p` more, while it runs, and its time grows with `n` × `r` × `p`; a caller that
+  takes them from an untrusted source must cap them, as `scrypt_verify` does.
+- `hash::scrypt_hash(out, password, ln = 16, r = 8, p = 2)`: appends to the `u8[>..]`
+  `out` a PHC string for `password`, `$scrypt$ln=16,r=8,p=2$<salt>$<key>`: scrypt at
+  `n` = 2^`ln`, a 16-byte salt from `random_bytes`, and a 32-byte key, both in
+  base64 without padding, as the PHC string format has them. Parameters that
+  `scrypt_verify` would refuse abort, since nothing could verify the string.
+- `hash::scrypt_verify(password, phc) -> bool`: whether `password` is the one the PHC
+  string `phc` was made from ([below](#scrypt)).
 - `hash::equal(a, b) -> bool`: whether two byte slices hold the same bytes, in a time
   that depends on their lengths only. Compare a received MAC with the expected one
   with it, not with `==`, which returns at the first difference.
@@ -149,12 +163,42 @@ each 32-byte block of `out` starts from a copy of that state, adds its index, an
 derived on its own. So `out` may overlap `salt`, and a shorter `out` is a prefix of a
 longer one.
 
+## scrypt
+
+`scrypt` follows RFC 7914 §3 to §6 as written: PBKDF2 with one iteration spreads the
+password and salt over `p` blocks of 128 × `r` bytes, ROMix mixes each block through
+a table of `n` copies of it, and PBKDF2 with one iteration again, salted with the
+mixed blocks, gives the key. The blocks are mixed as 32-bit little-endian words, in
+a table of `u32`s, and read back to bytes once at the end. One table serves each of
+the `p` blocks in turn, so the memory doesn't grow with `p`; the time does.
+
+`scrypt_verify` splits the PHC string at its `$`s and accepts only
+`$scrypt$ln=<ln>,r=<r>,p=<p>$<salt>$<key>`: the parameters in that order, as
+decimals with no sign or leading zero, and the salt and key in base64 without
+padding. Before it derives anything it checks what the string asks for: `ln` from 1
+to 20, a table of at most 256 MiB (128 × `r` × 2^`ln` bytes), `p` times the table at
+most 1 GiB, RFC 7914's own bounds, a salt of at most 64 bytes, and a key of 16 to 64
+bytes. So a string from a damaged or hostile database can't make
+it take more than a few seconds or a quarter of a gigabyte, and a key too short to
+resist a guess never matches. It then derives a key as long as the stored one and
+compares the two with `equal`. `scrypt_hash` checks its parameters against the same
+limits, so every string it makes can be verified.
+
+The defaults, N = 2^16, r = 8, p = 2, are among OWASP's choices for scrypt: 64 MiB a
+hash, two passes over it.
+
 ## No branch on secret data
 
 Nothing in the package branches on, or indexes memory with, the bytes it hashes or a
-key. Only lengths steer the code, and a length isn't treated as secret: `equal`
-returns `false` at once for slices of different lengths, and HMAC takes a different
-path for a key longer than 64 bytes.
+key, except scrypt's table. Only lengths steer the code, and a length isn't treated
+as secret: `equal` returns `false` at once for slices of different lengths, and HMAC
+takes a different path for a key longer than 64 bytes.
+
+ROMix's second loop reads the table at an index taken from the block it is mixing,
+which depends on the password. That's scrypt's design, the source of its memory
+hardness, and every implementation does it: a process that shares the CPU's caches
+could learn something of the access pattern
+([decisions](decisions.md)). `scrypt_verify` compares the key with `equal`.
 
 `equal` ORs together the XOR of each pair of bytes and tests the result once, after
 the loop. Goose emits that loop to C as it is. Compiled with Apple clang 21 at `-O2`

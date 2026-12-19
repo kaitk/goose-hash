@@ -15,15 +15,17 @@ read the file a task touches before starting it.
   `docs/results-history.md` (earlier runs and each change's measurements)
 - What the package follows, and from where: `docs/credits.md`
 - Task tracking: `tasks/` (see `tasks/README.md`)
-- The algorithms: FIPS 180-4 (SHA-1, SHA-256), RFC 2104 (HMAC), and RFC 8018
-  (PBKDF2), with test vectors from NIST's examples, RFC 4231 (HMAC-SHA-256), RFC 7914
-  (PBKDF2-HMAC-SHA-256), and RFC 6455 (the WebSocket handshake). RFC 6070's vectors
+- The algorithms: FIPS 180-4 (SHA-1, SHA-256), RFC 2104 (HMAC), RFC 8018 (PBKDF2),
+  and RFC 7914 (scrypt), with the PHC string format for a stored password, and test
+  vectors from NIST's examples, RFC 4231 (HMAC-SHA-256), RFC 7914 (PBKDF2-HMAC-SHA-256
+  and scrypt), and RFC 6455 (the WebSocket handshake). RFC 6070's vectors
   are PBKDF2-HMAC-SHA-1's, which the package doesn't have.
 - The C shim's instructions: Arm's ACLE (`arm_neon.h`, `vsha256hq_u32` and kin) and
   Intel's intrinsics (`immintrin.h`, `_mm_sha256rnds2_epu32` and kin); the rounds
   follow the public-domain SHA-Intrinsics (`docs/credits.md`).
 - Its users: goose-http's WebSocket handshake (SHA-1, its task 054), goose-postgres's
-  SCRAM-SHA-256 login, and a JWT verifier in goose-rest (HMAC-SHA-256).
+  SCRAM-SHA-256 login, a JWT verifier in goose-rest (HMAC-SHA-256), and applications
+  on Plod that store passwords (scrypt).
 - The language: the pinned Goose release's `docs/tutorial.md`, `docs/goose_spec.md`,
   `docs/stdlib.md`, and `docs/packages.md` (how a package declares the packages it
   needs). Read the tutorial before writing Goose; check the spec before assuming a
@@ -100,7 +102,8 @@ Several agents work in these repositories at once (2026-10-20).
 - Hashes, MACs, and the OS's random bytes only. Ciphers, signatures, and key
   generation are OpenSSL's, through goose-tls ([decisions](docs/decisions.md)).
 - Nothing branches or indexes memory on secret data. SHA and HMAC don't; comparing a
-  MAC with an expected one goes through the package's constant-time compare.
+  MAC with an expected one goes through the package's constant-time compare. scrypt's
+  table is the one exception, by scrypt's design ([decisions](docs/decisions.md)).
 
 ## Code conventions
 

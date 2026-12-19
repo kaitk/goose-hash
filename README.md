@@ -1,16 +1,18 @@
 # goose-hash
 
 Cryptographic hashes for [Goose](https://github.com/aardappel/goose): SHA-1, SHA-256,
-HMAC-SHA-256, PBKDF2-HMAC-SHA-256, a constant-time compare, and secure random bytes
-from the OS, bytes in and digests out. Goose, with no other package, and two small C
+HMAC-SHA-256, PBKDF2-HMAC-SHA-256, scrypt for stored passwords, a constant-time
+compare, and secure random bytes from the OS, bytes in and digests out. Goose, with
+no other package, and two small C
 shims, until Goose's stdlib can do what they do. One runs SHA-1 and SHA-256 on the
 CPU's SHA instructions on ARMv8 and x86-64, and elsewhere the package's own Goose
 rounds run; the other reads the OS's secure random source
 ([architecture](docs/architecture.md)). Goose's stdlib has `base64` and `json`, and
 `hash` for dictionaries, but no cryptographic hash, and its `random_seed` is for
 seeding a PRNG. Its users are goose-http's WebSocket handshake (SHA-1),
-goose-postgres's SCRAM-SHA-256 login (PBKDF2, HMAC, and the client nonce), and a JWT
-verifier in goose-rest (HMAC-SHA-256).
+goose-postgres's SCRAM-SHA-256 login (PBKDF2, HMAC, and the client nonce), a JWT
+verifier in goose-rest (HMAC-SHA-256), and applications on Plod that store passwords
+(scrypt).
 
 It holds hashes, MACs, and the OS's random bytes only: ciphers, signatures, and key
 generation are OpenSSL's, through goose-tls ([decisions](docs/decisions.md)).
@@ -25,6 +27,7 @@ generation are OpenSSL's, through goose-tls ([decisions](docs/decisions.md)).
 | 🟢 | SHA-256 | One-shot and streaming. |
 | 🟢 | HMAC-SHA-256 | One-shot, and streaming from a keyed state that can be copied. |
 | 🟢 | PBKDF2-HMAC-SHA-256 | Any output length. For SCRAM-SHA-256. |
+| 🟢 | scrypt | RFC 7914, any parameters it allows, and a password's hash as a PHC string, made and verified. |
 | 🟢 | Constant-time compare | For checking a MAC. |
 | 🟢 | Secure random bytes | From the OS's source, through C: `getentropy` on macOS and Linux, `BCryptGenRandom` on Windows. For a nonce, such as SCRAM's. Aborts rather than return weaker bytes. |
 | 🟢 | The CPU's SHA instructions | ARMv8's and x86-64's SHA-NI, through C, where the CPU has them; the Goose rounds elsewhere. `hash::sha_instructions()` says which run. |
@@ -65,6 +68,10 @@ fn main() {
 
     var nonce: u8[18] = [0; 18];                       // SCRAM's client nonce
     hash::random_bytes(nonce);
+
+    var stored: u8[>..] = [];                          // $scrypt$ln=16,r=8,p=2$...
+    hash::scrypt_hash(stored, "correct horse");
+    assert(hash::scrypt_verify("correct horse", stored));
 }
 ```
 
@@ -95,6 +102,16 @@ function's contract.
   PBKDF2-HMAC-SHA-256's key; `iterations` is at least 1. Its time grows with
   `iterations`, which has no upper limit, so cap a count that comes from an untrusted
   source, such as a server's SCRAM challenge, before calling it.
+- `hash::scrypt(out, password, salt, n, r, p)`: fills `out` with scrypt's key at cost
+  `n`, block size `r`, and parallelism `p`. It holds 128 × `r` × `n` bytes while it
+  runs; parameters RFC 7914 doesn't allow abort.
+- `hash::scrypt_hash(out, password, ln = 16, r = 8, p = 2)`: appends a PHC string,
+  `$scrypt$ln=16,r=8,p=2$<salt>$<key>`, with a random 16-byte salt and a 32-byte key,
+  for storing a password. The defaults take 64 MiB and about a quarter of a second
+  ([results](docs/results.md#scrypt-at-n--216-r--8-p--2)).
+- `hash::scrypt_verify(password, phc) -> bool`: whether `password` matches a PHC
+  string, compared in constant time. A malformed string, or one asking for more than
+  256 MiB of memory or 1 GiB of work, is `false`, before anything is derived.
 - `hash::equal(a, b) -> bool`: compares two byte slices in a time that depends only on
   their lengths. Check a MAC with it, not with `==`.
 - `hash::sha_instructions() -> bool`: whether SHA-1 and SHA-256 run on the CPU's SHA
@@ -124,12 +141,17 @@ median of 10 runs[^1]:
     small inputs OpenSSL's time is mostly its per-call setup
     ([results](docs/results.md)).
 
+scrypt at `scrypt_hash`'s defaults, N = 2^16, r = 8, p = 2, took 255 ms a hash against
+OpenSSL's 329 ms, on the same machine under macOS 27.3 with Goose `v2026.6`
+([results](docs/results.md#scrypt-at-n--216-r--8-p--2)).
+
 ## Credits
 
 The C shim's rounds on the SHA instructions follow Jeffrey Walton's SHA-Intrinsics,
-which is in the public domain. The Goose code implements FIPS 180-4, RFC 2104, and RFC
-8018 from their text, and is tested with NIST's, RFC 4231's, RFC 7914's, and RFC
-6455's vectors; [docs/credits.md](docs/credits.md) names what it takes from each.
+which is in the public domain. The Goose code implements FIPS 180-4, RFC 2104, RFC
+8018, and RFC 7914 from their text, and is tested with NIST's, RFC 4231's, RFC
+7914's, and RFC 6455's vectors; [docs/credits.md](docs/credits.md) names what it
+takes from each.
 
 ## Layout
 
@@ -143,6 +165,7 @@ sha1.goose     SHA-1
 sha256.goose   SHA-256, one-shot and streaming
 hmac.goose     HMAC-SHA-256 and PBKDF2-HMAC-SHA-256
 random.goose   random_bytes
+scrypt.goose   scrypt, and its PHC string
 test/          unit tests, and digest.goose, which scripts/against_python.py drives
 scripts/       the Goose pin and test scripts
 bench/         the Goose benchmark, the C one for OpenSSL's libcrypto, and scripts

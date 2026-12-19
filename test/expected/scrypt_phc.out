@@ -1,0 +1,24 @@
+RFC 7914's vector as a PHC string: ok
+the same, another password: ok
+the same, a bit of the key flipped: ok
+a hash at ln=4, r=8, p=1 has the PHC form: ok
+it verifies its password: ok
+and no other: ok
+a second hash of it has another salt: ok
+hashlib's hash of "correct horse": ok
+another algorithm: ok
+no leading $: ok
+a field more: ok
+the parameters in another order: ok
+a leading zero: ok
+a sign: ok
+ln=0: ok
+512 MiB of table, ln=19, r=8: ok
+ln=21, r=1: ok
+more than 2^30 bytes of work, ln=16, r=8, p=17: ok
+N not below 2^(16r), ln=16, r=1: ok
+padding: ok
+a character outside base64: ok
+base64 one character past a group: ok
+a key of 15 bytes: ok
+a salt of 65 bytes: ok

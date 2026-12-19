@@ -87,6 +87,26 @@ with its reason and the trade-off that matters.
   wait for the seed, which is more C, for kernels long out of support. The trade-off:
   a program that calls `random_bytes` on a kernel before 3.17 aborts.
 
+- **scrypt for stored passwords, as a PHC string (2026-12-20).** An application on
+  Plod needs a password hash that costs a GPU memory as well as time, and existing
+  hashes to import are scrypt. scrypt (RFC 7914) is PBKDF2-HMAC-SHA-256, which the
+  package has, around Salsa20/8 and a table, so it adds about 200 lines of Goose.
+  `scrypt_hash` writes `$scrypt$ln=16,r=8,p=2$<salt>$<key>` with a 16-byte random
+  salt and a 32-byte key, and `scrypt_verify` reads that form back. The defaults are
+  among OWASP's scrypt settings. `scrypt_verify` refuses a string asking for more
+  than a 256 MiB table or 1 GiB of table passes before deriving anything, so a
+  damaged or hostile database can't exhaust a server. This changes "Nothing branches
+  or indexes memory on secret data" for scrypt alone: ROMix reads its table at an
+  index taken from data that depends on the password, which is how scrypt is memory
+  hard. A process sharing the CPU's caches might learn something of that pattern;
+  an attacker who already runs code beside the server is outside what a password
+  hash can defend. Rejected: Argon2id, OWASP's first choice and free of that pattern
+  in its first pass, which needs BLAKE2b and several times the code, with no user
+  yet; bcrypt, which cuts a password at 72 bytes; PBKDF2 alone, which needs almost no
+  memory. The trade-off: a hash takes 64 MiB and about a quarter of a second of one
+  core ([results](results.md#scrypt-at-n--216-r--8-p--2)), which a server must
+  schedule, one hash at a time per core it gives them.
+
 ## Open
 
 - Whether to offer the package to Goose's stdlib, beside `base64` and `json`, once it

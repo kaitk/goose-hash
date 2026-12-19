@@ -6,7 +6,7 @@
 //   sha1 DATA                  sha256 DATA            hmac KEY DATA
 //   sha256-stream DATA CUTS    hmac-stream KEY DATA CUTS
 //   pbkdf2 PASSWORD SALT ITERATIONS LENGTH            equal A B
-//   path
+//   scrypt PASSWORD SALT N R P LENGTH                 path
 //
 // CUTS is a comma-separated list of the offsets where the input is split
 // across update calls. equal prints 1 or 0. path prints which rounds SHA-1 and
@@ -91,6 +91,11 @@ fn main() {
             var dk: u8[>..] = [];
             dk.push_n(0, number(f[4]));
             hash::pbkdf2_sha256(dk, unhex(f[1]), unhex(f[2]), number(f[3]));
+            emit(out, dk);
+        } else if op == "scrypt" {
+            var dk: u8[>..] = [];
+            dk.push_n(0, number(f[6]));
+            hash::scrypt(dk, unhex(f[1]), unhex(f[2]), number(f[3]), number(f[4]), number(f[5]));
             emit(out, dk);
         } else if op == "equal" {
             out.append(if hash::equal(unhex(f[1]), unhex(f[2])) { "1\n" } else { "0\n" });

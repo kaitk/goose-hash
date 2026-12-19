@@ -154,7 +154,14 @@ rounds, so the fallback stays tested wherever the instructions run.
    one keyed state. `test/pbkdf2/` checks RFC 7914's two PBKDF2-HMAC-SHA-256 vectors;
    that a 40-byte key is a prefix of a 64-byte one; that an output whose first bytes
    are the salt gives the key a salt of its own does; and the abort on a key longer
-   than (2^32 − 1) × 32 bytes, through the length check. `test/compare/` checks `equal` on equal slices, a difference at either end,
+   than (2^32 − 1) × 32 bytes, through the length check. `test/scrypt/` checks RFC
+   7914's vectors for the Salsa20/8 core, BlockMix, ROMix, and scrypt's first three;
+   the fourth, at N = 2^20 and r = 8, needs 1 GiB and is left out. It checks
+   `scrypt_verify` against the second vector written as a PHC string and against a
+   string from Python's `hashlib.scrypt`, a hash from `scrypt_hash` verified, and
+   strings it must refuse: another form, a malformed decimal or base64, parameters past
+   its limits, and a key or salt of the wrong length; and the abort on an N that isn't
+   a power of 2. `test/compare/` checks `equal` on equal slices, a difference at either end,
    and different lengths. `test/random/` checks that `random_bytes` fills exactly the
    slice given, that two draws of 32 bytes differ, that 1,000 draws of 64 bytes and
    one of 70,000 bytes each hold all 256 byte values, that the 70,000 bytes have no
@@ -167,8 +174,9 @@ rounds, so the fallback stays tested wherever the instructions run.
    `build/digest`, checked against Python's `hashlib` and `hmac`. The cases are SHA-1,
    SHA-256, and HMAC-SHA-256 one-shot; SHA-256 and HMAC-SHA-256 streamed, with the input
    cut at up to 4 random offsets; PBKDF2 at 1 to 99 iterations and 1 to 99 bytes, and
-   once at 4,096; and `equal` on slices that are equal, differ in one bit, or differ in
-   length. Input lengths cluster around one and two 64-byte blocks, and some run to
+   once at 4,096; `equal` on slices that are equal, differ in one bit, or differ in
+   length; and scrypt at N from 2 to 256, r from 1 to 4, and p from 1 to 3, against
+   `hashlib.scrypt`. Input lengths cluster around one and two 64-byte blocks, and some run to
    100 KB; key lengths cluster around 32 and 64 bytes, and run to 200. The seed is 0;
    `--cases N` and `--seed S` change them. Each run first asks `build/digest` which
    rounds it is on (`hash::sha_instructions()`), and fails if the answer isn't what
@@ -280,14 +288,15 @@ push came, so quick pushes would leave commits with no result (2026-12-10).
 - `bench`, from `bench/bench.goose`, which times one case with the package.
 - `ref`, from `bench/ref.c`, which times the same case with OpenSSL's libcrypto through
   the same loop: `EVP_Digest` with the digest fetched once, as `openssl speed` does,
-  and `PKCS5_PBKDF2_HMAC`. `OPENSSL` names the prefix it builds against.
+  `PKCS5_PBKDF2_HMAC`, and `EVP_PBE_scrypt`. `OPENSSL` names the prefix it builds against.
 - `openssl`, a link to that prefix's `openssl` command.
 
 `bench/run.sh` then prints a Markdown table: for each case, the package's, `ref`'s, and
 for the hashes `openssl speed -evp`'s nanoseconds a call, median and best of `RUNS`
 runs (default 10), and the median as MB/s. The cases are SHA-1 of 60 bytes, SHA-256 of
-64 bytes and of 1 MB, and 32 bytes of PBKDF2-HMAC-SHA-256 at 4,096 iterations; `CASES`
-picks some.
+64 bytes and of 1 MB, 32 bytes of PBKDF2-HMAC-SHA-256 at 4,096 iterations, and 32
+bytes of scrypt at N = 2^16, r = 8, p = 2 (`scrypt-16`), 4 calls a run; `CASES` picks
+some.
 
 ```sh
 bench/build.sh

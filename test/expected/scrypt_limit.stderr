@@ -1,0 +1,1 @@
+hash::scrypt: N must be a power of 2 above 1 and below 2^(16r), and r * p below 2^30
