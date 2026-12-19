@@ -130,6 +130,9 @@ table with the reason, and return to a release once one includes the fix.
 
 ## Test
 
+`scripts/test.sh` first runs `goose format --check`, which lists the files not in the
+standard layout; `goose format .` rewrites them.
+
 `scripts/test.sh` runs everything, and stops at the first step that fails. Steps 2 and
 4 run every check twice: on the rounds the package picks for the CPU, which are the
 SHA instructions where it has them, and with `GOOSE_HASH_PORTABLE=1`, on the Goose
