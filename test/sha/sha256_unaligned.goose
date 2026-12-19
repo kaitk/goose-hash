@@ -8,8 +8,8 @@ import check from "../";
 
 struct Tagged {
     tag: u8,
-    s: hash::Sha256,
-    m: hash::HmacSha256,
+    s:   hash::Sha256,
+    m:   hash::HmacSha256,
 }
 
 fn main() {

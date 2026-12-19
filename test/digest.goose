@@ -57,7 +57,7 @@ fn emit(out: u8[>..]&, d: const u8[:]) {
 
 fn main() {
     var line: u8[>..] = [];
-    var out: u8[>..] = [];
+    var out:  u8[>..] = [];
     while read_line(line) {
         let f = split(line, ' ');
         let op = f[0];

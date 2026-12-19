@@ -21,10 +21,10 @@ let SHA256_IV: u32[8] = [
 // A SHA-256 computation in progress: `Sha256 { .. }` starts one. Fixed-size, so
 // it can sit in a slot of an array and be copied to fork a computation.
 struct Sha256 {
-    h: u32[8] = SHA256_IV,
-    total: u64 = 0,
-    nbuf: i64 = 0,
-    buf: u8[64],
+    h:     u32[8] = SHA256_IV,
+    total: u64    = 0,
+    nbuf:  i64    = 0,
+    buf:   u8[64],
 }
 
 fn sha256_reset(s: Sha256&) {

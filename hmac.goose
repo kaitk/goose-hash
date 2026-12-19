@@ -78,7 +78,7 @@ fn pbkdf2_sha256(out: u8[:], password: const u8[:], salt: const u8[:], iteration
     msg[32] = 0x80;
     msg[62] = 0x03;
     var index: u8[4] = [0; 4];
-    var n: u32 = 0;
+    var n:     u32   = 0;
     var at = 0;
     while at < out.len {
         n += 1;

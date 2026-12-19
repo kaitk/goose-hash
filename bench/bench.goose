@@ -34,7 +34,7 @@ fn main() {
 
     // Each result's first byte goes into sink, which is printed, so no call is
     // left out.
-    var sink: u8 = 0;
+    var sink:  u8       = 0;
     var times: f64[>..] = [];
     for r in runs {
         let t = clock_ns();
