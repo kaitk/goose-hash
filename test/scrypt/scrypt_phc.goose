@@ -56,10 +56,12 @@ fn main() {
     rejects("a leading zero", str("$scrypt$ln=04,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$", KEY));
     rejects("a sign", str("$scrypt$ln=+4,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$", KEY));
     rejects("ln=0", str("$scrypt$ln=0,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$", KEY));
-    rejects("512 MiB of table, ln=19, r=8", str("$scrypt$ln=19,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$", KEY));
+    // Asked of the limits themselves: KEY is another setting's, so scrypt_verify
+    // would be false without them.
+    check::that("512 MiB of table, ln=19, r=8", !hash::scrypt_phc_allows(19, 8, 1));
     rejects("ln=21, r=1", str("$scrypt$ln=21,r=1,p=1$AAECAwQFBgcICQoLDA0ODw$", KEY));
-    rejects("more than 2^30 bytes of work, ln=16, r=8, p=17",
-            str("$scrypt$ln=16,r=8,p=17$AAECAwQFBgcICQoLDA0ODw$", KEY));
+    check::that("more than 2^30 bytes of work, ln=16, r=8, p=17",
+                !hash::scrypt_phc_allows(16, 8, 17) && hash::scrypt_phc_allows(16, 8, 16));
     rejects("N not below 2^(16r), ln=16, r=1", str("$scrypt$ln=16,r=1,p=1$AAECAwQFBgcICQoLDA0ODw$", KEY));
     rejects("padding", str("$scrypt$ln=4,r=8,p=1$AAECAwQFBgcICQoLDA0ODw==$", KEY));
     rejects("a character outside base64", str("$scrypt$ln=4,r=8,p=1$AAECAwQFBgcICQoLDA0OD*$", KEY));
