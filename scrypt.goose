@@ -204,10 +204,15 @@ fn scrypt_verify(password: const u8[:], phc: const u8[:]) -> bool {
     let p, pok = phc_param(params[2], "p=");
     guard lok && rok && pok && scrypt_phc_allows(ln, r, p) else { return false; }
     guard f[3].len <= SCRYPT_PHC_MAX_TEXT && f[4].len <= SCRYPT_PHC_MAX_TEXT else { return false; }
-    // 86 characters decode to at most 64 bytes.
+    // 86 characters decode to at most 64 bytes. Malformed base64 leaves key empty
+    // after decoding into it, and growing an array never moves it, so growing
+    // key to 64 bytes before the wipe covers whatever was decoded.
     var salt: u8[>..] = [];
     var key:  u8[>..] = [];
-    defer wipe(key);
+    defer {
+        key.resize(64, 0);
+        wipe(key);
+    }
     guard phc_unbase64(salt, f[3]) && phc_unbase64(key, f[4]) else { return false; }
     guard salt.len >= 1 && key.len >= SCRYPT_PHC_MIN_KEY else { return false; }
     var got: u8[64] = [0; 64];

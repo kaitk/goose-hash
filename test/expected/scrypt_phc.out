@@ -25,6 +25,7 @@ a key of 64 bytes: ok
 a salt of 64 bytes: ok
 a key of 15 bytes: ok
 a key of 65 bytes: ok
+a key whose last character is outside base64: ok
 a salt of 65 bytes: ok
 an empty salt: ok
 768 MiB of blocks, ln=1, r=1048576, p=4: ok

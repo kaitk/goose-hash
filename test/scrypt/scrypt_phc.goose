@@ -74,6 +74,7 @@ fn main() {
     check::that("a salt of 64 bytes", hash::scrypt_verify("correct horse", str(H, SALT64, "$", KEY_SALT64)));
     rejects("a key of 15 bytes", str(H, SALT, "$", KEY15));
     rejects("a key of 65 bytes", str(H, SALT, "$", KEY65));
+    rejects("a key whose last character is outside base64", str(H, SALT, "$", KEY[..KEY.len - 1], "*"));
     rejects("a salt of 65 bytes", str(H, SALT65, "$", KEY_SALT65));
     rejects("an empty salt", str(H, "$", KEY_NO_SALT));
 
