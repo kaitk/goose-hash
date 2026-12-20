@@ -111,8 +111,9 @@ function's contract.
   ([results](docs/results.md#scrypt-at-n--216-r--8-p--2)).
 - `hash::scrypt_verify(password, phc) -> bool`: whether `password` matches a PHC
   string, compared in constant time. A malformed string, an empty salt, or a string
-  asking for more than 256 MiB of memory in all or 1 GiB of work, is `false`, before
-  anything is derived.
+  asking for a table over 256 MiB, blocks over 16 MiB, or over 1 GiB of work, is
+  `false`, before anything is derived. That bounds one call; limit how many run at
+  once.
 - `hash::equal(a, b) -> bool`: compares two byte slices in a time that depends only on
   their lengths. Check a MAC with it, not with `==`.
 - `hash::wipe(s)`: zeroes a `u8[:]` or `u32[:]` slice with stores the C compiler

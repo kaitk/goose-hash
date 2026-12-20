@@ -93,12 +93,14 @@ with its reason and the trade-off that matters.
   package has, around Salsa20/8 and a table, so it adds about 200 lines of Goose.
   `scrypt_hash` writes `$scrypt$ln=16,r=8,p=2$<salt>$<key>` with a 16-byte random
   salt and a 32-byte key, and `scrypt_verify` reads that form back. The defaults are
-  among OWASP's scrypt settings. `scrypt_verify` refuses a string asking for more
-  than 256 MiB in all, 128 × r × (N + p + 2) bytes for the table, the blocks, and the
-  scratch, or 1 GiB of table passes, before deriving anything, so a damaged or
-  hostile database can't exhaust a server; it refuses a string longer than its
-  grammar allows, 218 bytes, before splitting it, and an empty salt, as the PHC
-  format requires. This changes "Nothing branches or indexes memory on secret data"
+  among OWASP's scrypt settings. Before deriving anything, `scrypt_verify` refuses a
+  string asking for a table over 256 MiB (128 × r × N bytes), blocks and scratch over
+  16 MiB (128 × r × (p + 2) bytes), or over 1 GiB of table passes, so one call holds
+  at most 272 MiB and runs a few seconds whatever a damaged or hostile database
+  holds. The table limit admits `ln=18,r=8,p=1`, which hashes made elsewhere use. The
+  bound is per call: a server must limit how many verifications run at once. It also
+  refuses a string longer than its grammar allows, 218 bytes, before splitting it,
+  and an empty salt, as the PHC format requires. This changes "Nothing branches or indexes memory on secret data"
   for scrypt alone: ROMix reads its table at an index taken from data that depends on
   the password, which is how scrypt is memory hard. A process sharing the CPU's
   caches might learn something of that pattern; an attacker who already runs code
@@ -114,14 +116,21 @@ with its reason and the trade-off that matters.
   `shim/wipe.c`, a `memset` in a function that isn't inlined, followed by an empty
   `asm` that may read the memory, and a loop of `volatile` stores where the compiler
   lacks GNU `asm` (MSVC, TinyCC). `scrypt` wipes its blocks, table, and scratch as it
-  returns, `scrypt_hash` its key, and `scrypt_verify` the key it derived. Reason: the
+  returns, `scrypt_hash` its key, and `scrypt_verify` the key it derived and the
+  stored one it decoded; HMAC wipes its copy of the key, the padded key, and its
+  keyed states, and PBKDF2 its states and each block's `u` and `t`. Reason: the
   table holds 64 MiB derived from the password, and freed memory goes back to the
   allocator as it is; Goose has no store the C compiler must keep, and dead stores
   before a free are what the C compiler removes
   ([findings](goose-findings.md#goose-has-no-erasure-the-c-compiler-keeps)). The C
-  goes away when Goose has such an erasure. Rejected: zeroing in Goose, which
-  `-O2` may drop without a sign. The trade-off: one more C file, an abort skips the
-  wipes, and PBKDF2's HMAC states, which hold the password's pads, aren't wiped.
+  goes away when Goose has such an erasure. Rejected: zeroing in Goose, which `-O2`
+  may drop without a sign. The trade-off: one more C file, and a C call for each
+  wipe. What stays behind: an abort skips the wipes; the SHA-256 state that hashes a
+  key longer than 64 bytes isn't wiped; and the 16-word working copies inside
+  Salsa20/8 and BlockMix stay in their stack frames, since they run millions of
+  times a hash and a C call for each would cost more than they hold. No test shows
+  that a wipe ran: it would need a hook on the hash's path, which the package keeps
+  free of code for one test.
 
 ## Open
 

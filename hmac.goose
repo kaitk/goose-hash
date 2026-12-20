@@ -11,16 +11,27 @@ struct HmacSha256 {
     outer: Sha256,
 }
 
+// Zeroes `m`, which holds what the key's pads hashed to.
+fn wipe_hmac(m: HmacSha256&) {
+    wipe(m.inner.h);
+    wipe(m.inner.buf);
+    wipe(m.outer.h);
+    wipe(m.outer.buf);
+}
+
 fn hmac_sha256_start(key: const u8[:]) -> HmacSha256 {
     var k: u8[64] = [0; 64];
+    defer wipe(k);
     if key.len > 64 {
-        let d = sha256(key);
+        var d = sha256(key);
         copy_from(k[..32], d);
+        wipe(d);
     } else {
         copy_from(k[..key.len], key);
     }
     var m = HmacSha256 { inner: Sha256 { .. }, outer: Sha256 { .. } };
     var padded: u8[64] = [0; 64];
+    defer wipe(padded);
     for x, i in k { padded[i] = x ^ 0x36; }
     sha256_update(m.inner, padded);
     for x, i in k { padded[i] = x ^ 0x5C; }
@@ -34,14 +45,18 @@ fn hmac_sha256_update(m: HmacSha256&, data: const u8[:]) {
 
 // The MAC of everything given so far. `m` is left as it was.
 fn hmac_sha256_finish(m: const HmacSha256&) -> u8[32] {
-    let d = sha256_finish(m.inner);
+    var d = sha256_finish(m.inner);
+    defer wipe(d);
     var o = m.outer;
+    defer wipe(o.h);
+    defer wipe(o.buf);
     sha256_update(o, d);
     return sha256_finish(o);
 }
 
 fn hmac_sha256(key: const u8[:], data: const u8[:]) -> u8[32] {
     var m = hmac_sha256_start(key);
+    defer wipe_hmac(m);
     hmac_sha256_update(m, data);
     return hmac_sha256_finish(m);
 }
@@ -70,11 +85,16 @@ fn pbkdf2_sha256_check_length(n: i64) {
 fn pbkdf2_sha256(out: u8[:], password: const u8[:], salt: const u8[:], iterations: i64) {
     assert(iterations >= 1);
     pbkdf2_sha256_check_length(out.len);
-    let key = hmac_sha256_start(password);
+    var key = hmac_sha256_start(password);
+    defer wipe_hmac(key);
     var salted = key;
+    defer wipe_hmac(salted);
     hmac_sha256_update(salted, salt);
     // One 32-byte message after a 64-byte pad: 96 bytes, 768 bits.
     var msg: u8[64] = [0; 64];
+    defer wipe(msg);
+    var h: u32[8] = [0; 8];
+    defer wipe(h);
     msg[32] = 0x80;
     msg[62] = 0x03;
     var index: u8[4] = [0; 4];
@@ -84,12 +104,15 @@ fn pbkdf2_sha256(out: u8[:], password: const u8[:], salt: const u8[:], iteration
         n += 1;
         store_be32(index, 0, n);
         var first = salted;
+        defer wipe_hmac(first);
         hmac_sha256_update(first, index);
         var u = hmac_sha256_finish(first);
+        defer wipe(u);
         var t = u;
+        defer wipe(t);
         for r in 1..iterations {
             copy_from(msg[..32], u);
-            var h = key.inner.h;
+            h = key.inner.h;
             sha256_blocks(h, msg);
             for v, i in h { store_be32(msg, 4 * i, v); }
             h = key.outer.h;

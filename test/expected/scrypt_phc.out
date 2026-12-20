@@ -27,10 +27,11 @@ a key of 15 bytes: ok
 a key of 65 bytes: ok
 a salt of 65 bytes: ok
 an empty salt: ok
-1 GiB in all, ln=1, r=1048576, p=4: ok
-the same within the work limit, but not the memory limit: ok
-256 MiB in all, ln=2, r=2^18, p=2: ok
-one block more, p=3: ok
+768 MiB of blocks, ln=1, r=1048576, p=4: ok
+the same, by the blocks limit alone: ok
+ln=18, r=8, p=1: ok
+16 MiB of blocks, ln=1, r=2^15, p=2: ok
+a block more, p=3: ok
 the defaults: ok
 ln=0, -1, 21: ok
 r=0, -8, 2^62: ok

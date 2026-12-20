@@ -139,10 +139,12 @@ fn scrypt(out: u8[:], password: const u8[:], salt: const u8[:], n: i64, r: i64, 
 }
 
 // The most a PHC string may ask of scrypt_verify, checked before it derives
-// anything: 128r(N + p + 2) bytes in all, for the table, the p blocks, and the
-// scratch, and p times the table's 128rN bytes of work. The defaults, ln=16,
-// r=8, p=2, take 64 MiB and 128 MiB.
-let SCRYPT_PHC_MAX_MEMORY: i64 = 1 << 28;
+// anything: 128rN bytes of table, 128r(p + 2) for the p blocks and the
+// scratch, and p times the table of work. The defaults, ln=16, r=8, p=2, take
+// a 64 MiB table, 4 KiB of blocks, and 128 MiB of work; ln=18, r=8, p=1, a
+// common setting elsewhere, takes the whole table limit.
+let SCRYPT_PHC_MAX_TABLE:  i64 = 1 << 28;
+let SCRYPT_PHC_MAX_BLOCKS: i64 = 1 << 24;
 let SCRYPT_PHC_MAX_WORK:   i64 = 1 << 30;
 
 // A PHC string's salt is 1 to 64 bytes, and its key 16 to 64: at most 86
@@ -156,14 +158,17 @@ let SCRYPT_PHC_MAX_TEXT: i64 = 86;
 let SCRYPT_PHC_MAX_LEN: i64 = 19 + 3 * 9 + 2 * 86;
 
 fn scrypt_phc_allows(ln: i64, r: i64, p: i64) -> bool {
-    guard ln >= 1 && ln <= 20 && r >= 1 && r <= SCRYPT_PHC_MAX_MEMORY / 128 && p >= 1 else {
+    guard ln >= 1 && ln <= 20 && r >= 1 && r <= SCRYPT_PHC_MAX_BLOCKS / 128 && p >= 1 else {
         return false;
     }
+    // With r at most 2^17 and N at most 2^20, the table's size fits; p is
+    // compared by division, so it can't overflow.
     let n = 1 << ln;
-    // In blocks of 128r bytes, so nothing overflows: N + p + 2 of them.
-    let blocks = SCRYPT_PHC_MAX_MEMORY / (128 * r);
-    guard n + 2 < blocks && p <= blocks - n - 2 else { return false; }
-    return p <= SCRYPT_PHC_MAX_WORK / (128 * r * n) && scrypt_valid(n, r, p);
+    let table = 128 * r * n;
+    guard table <= SCRYPT_PHC_MAX_TABLE && p <= SCRYPT_PHC_MAX_BLOCKS / (128 * r) - 2 else {
+        return false;
+    }
+    return p <= SCRYPT_PHC_MAX_WORK / table && scrypt_valid(n, r, p);
 }
 
 // Appends a PHC string for `password`, `$scrypt$ln=16,r=8,p=2$<salt>$<key>`:
@@ -202,6 +207,7 @@ fn scrypt_verify(password: const u8[:], phc: const u8[:]) -> bool {
     // 86 characters decode to at most 64 bytes.
     var salt: u8[>..] = [];
     var key:  u8[>..] = [];
+    defer wipe(key);
     guard phc_unbase64(salt, f[3]) && phc_unbase64(key, f[4]) else { return false; }
     guard salt.len >= 1 && key.len >= SCRYPT_PHC_MIN_KEY else { return false; }
     var got: u8[64] = [0; 64];

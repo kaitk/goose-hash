@@ -75,13 +75,16 @@ fn main() {
     rejects("a salt of 65 bytes", str(H, SALT65, "$", KEY_SALT65));
     rejects("an empty salt", str(H, "$", KEY_NO_SALT));
 
-    // N = 2, r = 2^20, p = 4: a 256 MiB table, 1 GiB in all.
-    rejects("1 GiB in all, ln=1, r=1048576, p=4", str("$scrypt$ln=1,r=1048576,p=4$", SALT, "$", KEY));
-    check::that("the same within the work limit, but not the memory limit",
-                !hash::scrypt_phc_allows(1, 1 << 20, 4) && 4 * (128 << 20) * 2 <= 1 << 30);
-    // 128 * 2^18 * (4 + 2 + 2) bytes is 256 MiB exactly.
-    check::that("256 MiB in all, ln=2, r=2^18, p=2", hash::scrypt_phc_allows(2, 1 << 18, 2));
-    check::that("one block more, p=3", !hash::scrypt_phc_allows(2, 1 << 18, 3));
+    // N = 2, r = 2^20, p = 4: a 256 MiB table, within the work limit, but 768
+    // MiB of blocks and scratch.
+    rejects("768 MiB of blocks, ln=1, r=1048576, p=4", str("$scrypt$ln=1,r=1048576,p=4$", SALT, "$", KEY));
+    check::that("the same, by the blocks limit alone",
+                !hash::scrypt_phc_allows(1, 1 << 20, 4) && hash::scrypt_phc_allows(1, 1 << 20 >> 7, 4));
+    // A 256 MiB table and 3 KiB of blocks, as hashes made elsewhere may ask.
+    check::that("ln=18, r=8, p=1", hash::scrypt_phc_allows(18, 8, 1));
+    // 128 * 2^15 * (2 + 2) bytes is 16 MiB exactly.
+    check::that("16 MiB of blocks, ln=1, r=2^15, p=2", hash::scrypt_phc_allows(1, 1 << 15, 2));
+    check::that("a block more, p=3", !hash::scrypt_phc_allows(1, 1 << 15, 3));
     check::that("the defaults", hash::scrypt_phc_allows(16, 8, 2));
     check::that("ln=0, -1, 21", !hash::scrypt_phc_allows(0, 8, 1) && !hash::scrypt_phc_allows(-1, 8, 1) &&
                                     !hash::scrypt_phc_allows(21, 1, 1));
@@ -94,5 +97,6 @@ fn main() {
                       check::repeat('A', 86));
     check::that("the longest string the grammar takes is the length limit",
                 longest.len == hash::SCRYPT_PHC_MAX_LEN);
+    // No longer string parses, so the limit only spares the split.
     rejects("a string past the limit", str(longest, "$"));
 }

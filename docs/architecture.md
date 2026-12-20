@@ -175,29 +175,37 @@ password and salt over `p` blocks of 128 × `r` bytes, ROMix mixes each block th
 a table of `n` copies of it, and PBKDF2 with one iteration again, salted with the
 mixed blocks, gives the key. The blocks are mixed as 32-bit little-endian words, in
 a table of `u32`s, and read back to bytes once at the end. One table serves each of
-the `p` blocks in turn, so the memory doesn't grow with `p`; the time does.
+the `p` blocks in turn, so the table doesn't grow with `p`; the blocks, 128 × `r`
+bytes each, and the time do.
 
 Each buffer, the blocks, the table, and the scratch, is sized once before use, so no
 reallocation leaves a copy behind, and `scrypt` wipes all three with `wipe` as it
 returns. `scrypt_hash` wipes its key once it is written out, and `scrypt_verify` the
-key it derived. Goose can't zero memory in a way the C compiler must keep, since
-stores to memory nothing reads again are dead to it, so `wipe` is C
-([decisions](decisions.md)). An abort skips the wipes, and the HMAC states inside
-PBKDF2, which hold the password's pads, aren't wiped.
+key it derived and the stored one it decoded. HMAC wipes its copy of the key, the
+padded key, and its keyed states, and PBKDF2 its states and each block's `u` and
+`t`, so the password's pads don't outlive a call. Goose can't zero memory in a way the
+C compiler must keep, since stores to memory nothing reads again are dead to it, so
+`wipe` is C ([decisions](decisions.md)). What stays behind: an abort skips the
+wipes; the SHA-256 state that hashes a key longer than 64 bytes isn't wiped; and the
+16-word working copies inside Salsa20/8 and BlockMix, which run millions of times a
+hash, are left in the stack frames they used.
 
 `scrypt_verify` refuses a string longer than 218 bytes, the longest its grammar
 takes, before it splits it. It then accepts only
 `$scrypt$ln=<ln>,r=<r>,p=<p>$<salt>$<key>`: the parameters in that order, as
 decimals of at most 9 digits with no sign or leading zero, and the salt and key in
 base64 without padding, at most 86 characters each, which it checks before decoding.
-Before it derives anything it checks what the string asks for: `ln` from 1 to 20, at
-most 256 MiB in all (128 × `r` × (2^`ln` + `p` + 2) bytes: the table, the blocks,
-and the scratch), `p` times the table at most 1 GiB, RFC 7914's own bounds, a salt
-of 1 to 64 bytes, as the PHC string format requires, and a key of 16 to 64 bytes.
-The memory bound is computed in blocks of 128 × `r` bytes, so no product of the
-parameters can overflow. So a string from a damaged or hostile database can't make
-it take more than a few seconds or a quarter of a gigabyte, and a key too short to
-resist a guess never matches. It then derives a key as long as the stored one and
+Before it derives anything it checks what the string asks for: `ln` from 1 to 20, a
+table of at most 256 MiB (128 × `r` × 2^`ln` bytes), blocks and scratch of at most
+16 MiB (128 × `r` × (`p` + 2) bytes), `p` times the table at most 1 GiB, RFC 7914's
+own bounds, a salt of 1 to 64 bytes, as the PHC string format requires, and a key of
+16 to 64 bytes. `ln=18,r=8,p=1`, which hashes made elsewhere use, fits. No product
+of the parameters can overflow: `r` is at most 2^17 before any is formed, and `p` is
+compared by division. So one call to `scrypt_verify` holds at most 272 MiB and makes
+at most 1 GiB of table passes, a few seconds of one core, whatever the string says,
+and a key too short to resist a guess never matches. The bound is per call: a
+server that verifies passwords concurrently must limit how many run at once, or
+those bounds multiply. It then derives a key as long as the stored one and
 compares the two with `equal`. `scrypt_hash` checks its parameters against the same
 limits, so every string it makes can be verified.
 
