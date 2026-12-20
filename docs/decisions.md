@@ -71,7 +71,7 @@ with its reason and the trade-off that matters.
   booted.
   Random bytes are a primitive that nonces and keys are taken from, not the key
   generation that "Hashes and MACs only" leaves to OpenSSL. The C goes away when
-  Goose's stdlib has secure random bytes, which the pinned `v2026.6` has (task 007).
+  Goose's stdlib has secure random bytes that follow the next decision (task 007).
   Rejected: `random_seed()`, which is weak on Windows; reading `/dev/urandom` from
   Goose, which has no Windows equivalent; and leaving each caller to bring its own C.
   The trade-off: one more C file for the package to keep correct on each OS, and
@@ -86,6 +86,9 @@ with its reason and the trade-off that matters.
   for `getentropy`. Rejected: keeping the fallback and polling `/dev/random` first to
   wait for the seed, which is more C, for kernels long out of support. The trade-off:
   a program that calls `random_bytes` on a kernel before 3.17 aborts.
+  It holds against the stdlib too: `random_bytes` in `v2026.6` reads `/dev/urandom`
+  where `getentropy` fails, and returns `true` if that gives enough bytes, so
+  `shim/random.c` stays until a pinned release's fails instead (2026-12-20).
 
 - **scrypt for stored passwords, as a PHC string (2026-12-20).** An application on
   Plod needs a password hash that costs a GPU memory as well as time, and existing

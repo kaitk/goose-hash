@@ -138,8 +138,10 @@ or a key.
 
 Goose's `random_seed()` is entropy for seeding `rng`, and at `v2026.2` Goose had
 nothing for secrets. So `random_bytes` calls `shim/random.c`, which asks the OS
-directly. The pinned `v2026.6` has `random_bytes`, in `os`, from the OS's secure
-source on every platform; task 007 moves to it and drops the C.
+directly. The pinned `v2026.6` has `random_bytes`, in `os`, but it reads
+`/dev/urandom` where `getentropy` fails
+([finding](goose-findings.md#random_bytes-falls-back-to-devurandom)), so the C stays
+until it doesn't; task 007 then drops it.
 
 | Platform | Source |
 |---|---|

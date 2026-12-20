@@ -16,6 +16,34 @@ None yet.
 
 ## Feature requests
 
+### `random_bytes` falls back to `/dev/urandom`
+
+Found on `v2026.6` (`052dc6f`), 2026-12-20, task 007. Status: open; not reported
+upstream, a candidate issue.
+
+On POSIX, `random_bytes` in `os` reads `/dev/urandom` after any failure of
+`getentropy`, not only `ENOSYS` from a Linux kernel before 3.17, and returns `true` if
+the device gives enough bytes (`gs_os_entropy` in `src/runtime/runtime_os.h`;
+`docs/stdlib.md` documents it for such kernels). Early in boot that device can return
+bytes from a pool not yet seeded, so a caller that takes a key from them can't tell.
+Expected: `false` when `getentropy` fails, or a variant that never falls back.
+
+```goose
+// On a kernel before Linux 3.17 this prints true. Expected: false.
+import std;
+import os;
+
+fn main() {
+    var key: u8[32] = [0; 32];
+    print(random_bytes(key));
+}
+```
+
+Workaround: `shim/random.c`, which returns `false` when `getentropy` fails, so that
+`hash::random_bytes` aborts ([decisions](decisions.md)). A fix returns 0 there instead
+of opening the device; `random_seed`, which shares the function, has a fallback of its
+own.
+
 ### Goose has no erasure the C compiler keeps
 
 Found on `v2026.6` (`052dc6f`), 2026-12-20. Status: open; not reported upstream, a
