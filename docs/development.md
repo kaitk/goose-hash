@@ -1,8 +1,8 @@
 # Development
 
-The package is Goose and C for two purposes: `shim/sha.h`, which `goose build`
-compiles into the program's own C, with `shim/sha.c` compiling it for `goose run`; and
-`shim/random.c`. `hash.build` names them, so the package builds wherever the Goose
+The package is Goose and C for three purposes: `shim/sha.h`, which `goose build`
+compiles into the program's own C, with `shim/sha.c` compiling it for `goose run`;
+`shim/random.c`; and `shim/wipe.c`. `hash.build` names them, so the package builds wherever the Goose
 compiler and a C compiler do.
 
 ## Where it has run

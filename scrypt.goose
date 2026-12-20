@@ -112,40 +112,58 @@ fn scrypt_valid(n: i64, r: i64, p: i64) -> bool {
     return r >= 4 || n < 1 << (16 * r);
 }
 
-// Fills `out` with the key scrypt derives from password and salt at cost N,
-// block size r, and parallelism p. It holds 128rN bytes for its table, and
-// 128rp more, for as long as it runs, and its time grows with rNp.
+// Fills `out`, 1 to (2^32 - 1) * 32 bytes, with the key scrypt derives from
+// password and salt at cost N, block size r, and parallelism p. It holds
+// 128r(N + p + 2) bytes for as long as it runs, and wipes them before it
+// returns; its time grows with rNp.
 fn scrypt(out: u8[:], password: const u8[:], salt: const u8[:], n: i64, r: i64, p: i64) {
+    guard out.len >= 1 else { abort("hash::scrypt: the key must be at least 1 byte"); }
+    pbkdf2_sha256_check_length(out.len);
     guard scrypt_valid(n, r, p) else {
         abort("hash::scrypt: N must be a power of 2 above 1 and below 2^(16r), and r * p below 2^30");
     }
+    // Each buffer is sized once, so no reallocation leaves an unwiped copy.
     let size = 128 * r;
     var b: u8[>..] = [];
     b.push_n(0, size * p);
+    defer wipe(b);
     pbkdf2_sha256(b, password, salt, 1);
     var v: u32[>..] = [];
     v.push_n(0, 32 * r * n);
+    defer wipe(v);
     var xy: u32[>..] = [];
     xy.push_n(0, 64 * r);
+    defer wipe(xy);
     for i in p { scrypt_romix(b[i * size..i * size + size], r, n, v, xy); }
     pbkdf2_sha256(out, password, b, 1);
 }
 
 // The most a PHC string may ask of scrypt_verify, checked before it derives
-// anything: 128rN bytes of table, and p times that of work. The defaults,
-// ln=16, r=8, p=2, take 64 MiB and 128 MiB.
+// anything: 128r(N + p + 2) bytes in all, for the table, the p blocks, and the
+// scratch, and p times the table's 128rN bytes of work. The defaults, ln=16,
+// r=8, p=2, take 64 MiB and 128 MiB.
 let SCRYPT_PHC_MAX_MEMORY: i64 = 1 << 28;
 let SCRYPT_PHC_MAX_WORK:   i64 = 1 << 30;
 
-// A PHC string's salt and key are at most 64 bytes, and its key at least 16.
-let SCRYPT_PHC_MAX_BYTES: i64 = 64;
-let SCRYPT_PHC_MIN_KEY:   i64 = 16;
+// A PHC string's salt is 1 to 64 bytes, and its key 16 to 64: at most 86
+// characters of base64 each.
+let SCRYPT_PHC_MIN_KEY:  i64 = 16;
+let SCRYPT_PHC_MAX_TEXT: i64 = 86;
+
+// The longest string scrypt_verify's grammar takes, refused before it is
+// split: "$scrypt$ln=,r=,p=$$", 19 bytes, three parameters of at most 9
+// digits, and two fields of at most 86 characters.
+let SCRYPT_PHC_MAX_LEN: i64 = 19 + 3 * 9 + 2 * 86;
 
 fn scrypt_phc_allows(ln: i64, r: i64, p: i64) -> bool {
-    guard ln >= 1 && ln <= 20 && r >= 1 && r <= 1 << 20 && p >= 1 else { return false; }
-    let memory = 128 * r << ln;
-    return memory <= SCRYPT_PHC_MAX_MEMORY && p <= SCRYPT_PHC_MAX_WORK / memory &&
-           scrypt_valid(1 << ln, r, p);
+    guard ln >= 1 && ln <= 20 && r >= 1 && r <= SCRYPT_PHC_MAX_MEMORY / 128 && p >= 1 else {
+        return false;
+    }
+    let n = 1 << ln;
+    // In blocks of 128r bytes, so nothing overflows: N + p + 2 of them.
+    let blocks = SCRYPT_PHC_MAX_MEMORY / (128 * r);
+    guard n + 2 < blocks && p <= blocks - n - 2 else { return false; }
+    return p <= SCRYPT_PHC_MAX_WORK / (128 * r * n) && scrypt_valid(n, r, p);
 }
 
 // Appends a PHC string for `password`, `$scrypt$ln=16,r=8,p=2$<salt>$<key>`:
@@ -159,6 +177,7 @@ fn scrypt_hash(out: u8[>..]&, password: const u8[:], ln: i64 = 16, r: i64 = 8, p
     var salt: u8[16] = [0; 16];
     random_bytes(salt);
     var key: u8[32] = [0; 32];
+    defer wipe(key);
     scrypt(key, password, salt, 1 << ln, r, p);
     format(out, "$scrypt$ln=", ln, ",r=", r, ",p=", p, "$");
     phc_base64(out, salt);
@@ -170,6 +189,7 @@ fn scrypt_hash(out: u8[>..]&, password: const u8[:], ln: i64 = 16, r: i64 = 8, p
 // from. The key is compared with `equal`. A string that isn't of that form,
 // or asks for more than the limits above, is false, without deriving anything.
 fn scrypt_verify(password: const u8[:], phc: const u8[:]) -> bool {
+    guard phc.len <= SCRYPT_PHC_MAX_LEN else { return false; }
     let f = split(phc, '$');
     guard f.len == 5 && f[0].len == 0 && f[1] == "scrypt" else { return false; }
     let params = split(f[2], ',');
@@ -178,14 +198,14 @@ fn scrypt_verify(password: const u8[:], phc: const u8[:]) -> bool {
     let r, rok = phc_param(params[1], "r=");
     let p, pok = phc_param(params[2], "p=");
     guard lok && rok && pok && scrypt_phc_allows(ln, r, p) else { return false; }
+    guard f[3].len <= SCRYPT_PHC_MAX_TEXT && f[4].len <= SCRYPT_PHC_MAX_TEXT else { return false; }
+    // 86 characters decode to at most 64 bytes.
     var salt: u8[>..] = [];
     var key:  u8[>..] = [];
     guard phc_unbase64(salt, f[3]) && phc_unbase64(key, f[4]) else { return false; }
-    guard salt.len <= SCRYPT_PHC_MAX_BYTES && key.len >= SCRYPT_PHC_MIN_KEY &&
-          key.len <= SCRYPT_PHC_MAX_BYTES else {
-        return false;
-    }
+    guard salt.len >= 1 && key.len >= SCRYPT_PHC_MIN_KEY else { return false; }
     var got: u8[64] = [0; 64];
+    defer wipe(got);
     let dk = got[..key.len];
     scrypt(dk, password, salt, 1 << ln, r, p);
     return equal(dk, key);

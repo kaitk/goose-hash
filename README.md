@@ -3,16 +3,15 @@
 Cryptographic hashes for [Goose](https://github.com/aardappel/goose): SHA-1, SHA-256,
 HMAC-SHA-256, PBKDF2-HMAC-SHA-256, scrypt for stored passwords, a constant-time
 compare, and secure random bytes from the OS, bytes in and digests out. Goose, with
-no other package, and two small C
-shims, until Goose's stdlib can do what they do. One runs SHA-1 and SHA-256 on the
-CPU's SHA instructions on ARMv8 and x86-64, and elsewhere the package's own Goose
-rounds run; the other reads the OS's secure random source
+no other package, and small C shims, until Goose can do what they do. One runs SHA-1
+and SHA-256 on the CPU's SHA instructions on ARMv8 and x86-64, and elsewhere the
+package's own Goose rounds run; one reads the OS's secure random source; and one
+zeroes scrypt's buffers with stores the C compiler keeps
 ([architecture](docs/architecture.md)). Goose's stdlib has `base64` and `json`, and
-`hash` for dictionaries, but no cryptographic hash, and its `random_seed` is for
-seeding a PRNG. Its users are goose-http's WebSocket handshake (SHA-1),
-goose-postgres's SCRAM-SHA-256 login (PBKDF2, HMAC, and the client nonce), a JWT
-verifier in goose-rest (HMAC-SHA-256), and applications on Plod that store passwords
-(scrypt).
+`hash` for dictionaries, but no cryptographic hash. Its users are goose-http's
+WebSocket handshake (SHA-1), goose-postgres's SCRAM-SHA-256 login (PBKDF2, HMAC, and
+the client nonce), a JWT verifier in goose-rest (HMAC-SHA-256), and applications on
+Plod that store passwords (scrypt).
 
 It holds hashes, MACs, and the OS's random bytes only: ciphers, signatures, and key
 generation are OpenSSL's, through goose-tls ([decisions](docs/decisions.md)).
@@ -103,17 +102,21 @@ function's contract.
   `iterations`, which has no upper limit, so cap a count that comes from an untrusted
   source, such as a server's SCRAM challenge, before calling it.
 - `hash::scrypt(out, password, salt, n, r, p)`: fills `out` with scrypt's key at cost
-  `n`, block size `r`, and parallelism `p`. It holds 128 × `r` × `n` bytes while it
-  runs; parameters RFC 7914 doesn't allow abort.
+  `n`, block size `r`, and parallelism `p`. It holds 128 × `r` × (`n` + `p` + 2) bytes
+  while it runs, and wipes them before it returns; parameters or a key length RFC 7914
+  doesn't allow abort.
 - `hash::scrypt_hash(out, password, ln = 16, r = 8, p = 2)`: appends a PHC string,
   `$scrypt$ln=16,r=8,p=2$<salt>$<key>`, with a random 16-byte salt and a 32-byte key,
   for storing a password. The defaults take 64 MiB and about a quarter of a second
   ([results](docs/results.md#scrypt-at-n--216-r--8-p--2)).
 - `hash::scrypt_verify(password, phc) -> bool`: whether `password` matches a PHC
-  string, compared in constant time. A malformed string, or one asking for more than
-  256 MiB of memory or 1 GiB of work, is `false`, before anything is derived.
+  string, compared in constant time. A malformed string, an empty salt, or a string
+  asking for more than 256 MiB of memory in all or 1 GiB of work, is `false`, before
+  anything is derived.
 - `hash::equal(a, b) -> bool`: compares two byte slices in a time that depends only on
   their lengths. Check a MAC with it, not with `==`.
+- `hash::wipe(s)`: zeroes a `u8[:]` or `u32[:]` slice with stores the C compiler
+  can't drop as dead, for a secret about to go out of scope.
 - `hash::sha_instructions() -> bool`: whether SHA-1 and SHA-256 run on the CPU's SHA
   instructions in this process.
 - `hash::random_bytes(out)`: fills the `u8[:]` slice `out` from the OS's
@@ -156,11 +159,12 @@ takes from each.
 ## Layout
 
 ```text
-hash.goose     the package's entry: equal, and what SHA-1 and SHA-256 share
+hash.goose     the package's entry: equal, wipe, and what SHA-1 and SHA-256 share
 hash.build     the sidecar that has goose build compile shim/
 shim/sha.h     SHA-1's and SHA-256's rounds on the CPU's SHA instructions
 shim/sha.c     sha.h compiled on its own, for a program goose run runs
 shim/random.c  the OS's secure random source
+shim/wipe.c    wipe, with stores the C compiler keeps
 sha1.goose     SHA-1
 sha256.goose   SHA-256, one-shot and streaming
 hmac.goose     HMAC-SHA-256 and PBKDF2-HMAC-SHA-256

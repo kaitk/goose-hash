@@ -8,10 +8,21 @@ import check from "../";
 let RFC = "$scrypt$ln=10,r=8,p=16$TmFDbA$/bq+HJ00cgB4VucZDQHp/nxq18vII3gw53N2Y0s3MWIurzDZLiKjiG/xCSedmDDaxyevuUqD7m2DYMvfoswGQA";
 
 // "correct horse" at ln=4, r=8, p=1, with the salt bytes 0 to 15, from
-// Python's hashlib.scrypt. Each string refused below differs from it in one
-// part.
+// Python's hashlib.scrypt, as are the keys below of other lengths and salts.
+// Each string refused below differs from it in one part.
 let SALT = "AAECAwQFBgcICQoLDA0ODw";
 let KEY = "Q7EcH175P/kcU7JE2HRU+qTRrq/BS6UbCRYPdBaC5y8";
+let KEY15 = "Q7EcH175P/kcU7JE2HRU";
+let KEY16 = "Q7EcH175P/kcU7JE2HRU+g";
+let KEY64 = "Q7EcH175P/kcU7JE2HRU+qTRrq/BS6UbCRYPdBaC5y+H4rrRy8VEsWROWmDcRVDYoZP9PplwgGixxiWEFlQPNg";
+let KEY65 = "Q7EcH175P/kcU7JE2HRU+qTRrq/BS6UbCRYPdBaC5y+H4rrRy8VEsWROWmDcRVDYoZP9PplwgGixxiWEFlQPNmU";
+// The salt bytes 0 to 63 and 0 to 64, with their 32-byte keys, and the key
+// with an empty salt.
+let SALT64 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw";
+let KEY_SALT64 = "MhNFjv7ZHLwjkq+7BMVJsKBTrn5AFxlWNjQ/dgn5LTc";
+let SALT65 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0A";
+let KEY_SALT65 = "zsX+ZQeXzCtrVyq4eYj/Juh3SKrAp5bXpZPaJtCcFHY";
+let KEY_NO_SALT = "7qHhIOVNMjHfZ1BvDhkOe/R6v2kPJotSAJNwYOwepEs";
 
 fn rejects(label: const u8[:], phc: const u8[:]) {
     check::that(label, !hash::scrypt_verify("correct horse", phc));
@@ -53,6 +64,35 @@ fn main() {
     rejects("padding", str("$scrypt$ln=4,r=8,p=1$AAECAwQFBgcICQoLDA0ODw==$", KEY));
     rejects("a character outside base64", str("$scrypt$ln=4,r=8,p=1$AAECAwQFBgcICQoLDA0OD*$", KEY));
     rejects("base64 one character past a group", str("$scrypt$ln=4,r=8,p=1$AAECA$", KEY));
-    rejects("a key of 15 bytes", "$scrypt$ln=4,r=8,p=1$AAECAwQFBgcICQoLDA0ODw$AAECAwQFBgcICQoLDA0O");
-    rejects("a salt of 65 bytes", str("$scrypt$ln=4,r=8,p=1$", check::repeat('A', 87), "$", KEY));
+
+    // hashlib's keys and salts at the bounds, so a refusal can't be the key's.
+    let H = "$scrypt$ln=4,r=8,p=1$";
+    check::that("a key of 16 bytes", hash::scrypt_verify("correct horse", str(H, SALT, "$", KEY16)));
+    check::that("a key of 64 bytes", hash::scrypt_verify("correct horse", str(H, SALT, "$", KEY64)));
+    check::that("a salt of 64 bytes", hash::scrypt_verify("correct horse", str(H, SALT64, "$", KEY_SALT64)));
+    rejects("a key of 15 bytes", str(H, SALT, "$", KEY15));
+    rejects("a key of 65 bytes", str(H, SALT, "$", KEY65));
+    rejects("a salt of 65 bytes", str(H, SALT65, "$", KEY_SALT65));
+    rejects("an empty salt", str(H, "$", KEY_NO_SALT));
+
+    // N = 2, r = 2^20, p = 4: a 256 MiB table, 1 GiB in all.
+    rejects("1 GiB in all, ln=1, r=1048576, p=4", str("$scrypt$ln=1,r=1048576,p=4$", SALT, "$", KEY));
+    check::that("the same within the work limit, but not the memory limit",
+                !hash::scrypt_phc_allows(1, 1 << 20, 4) && 4 * (128 << 20) * 2 <= 1 << 30);
+    // 128 * 2^18 * (4 + 2 + 2) bytes is 256 MiB exactly.
+    check::that("256 MiB in all, ln=2, r=2^18, p=2", hash::scrypt_phc_allows(2, 1 << 18, 2));
+    check::that("one block more, p=3", !hash::scrypt_phc_allows(2, 1 << 18, 3));
+    check::that("the defaults", hash::scrypt_phc_allows(16, 8, 2));
+    check::that("ln=0, -1, 21", !hash::scrypt_phc_allows(0, 8, 1) && !hash::scrypt_phc_allows(-1, 8, 1) &&
+                                    !hash::scrypt_phc_allows(21, 1, 1));
+    check::that("r=0, -8, 2^62", !hash::scrypt_phc_allows(4, 0, 1) && !hash::scrypt_phc_allows(4, -8, 1) &&
+                                     !hash::scrypt_phc_allows(4, 1 << 62, 1));
+    check::that("p=0, -1, 2^62", !hash::scrypt_phc_allows(4, 8, 0) && !hash::scrypt_phc_allows(4, 8, -1) &&
+                                     !hash::scrypt_phc_allows(4, 8, 1 << 62));
+
+    let longest = str("$scrypt$ln=999999999,r=999999999,p=999999999$", check::repeat('A', 86), "$",
+                      check::repeat('A', 86));
+    check::that("the longest string the grammar takes is the length limit",
+                longest.len == hash::SCRYPT_PHC_MAX_LEN);
+    rejects("a string past the limit", str(longest, "$"));
 }

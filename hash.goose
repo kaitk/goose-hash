@@ -30,6 +30,11 @@ fn equal(a: const u8[:], b: const u8[:]) -> bool {
     return diff == 0;
 }
 
+// Zeroes `s` with stores the C compiler can't drop as dead (shim/wipe.c): for
+// a key or a password's derivative that is about to go out of scope.
+extern fn wipe(s: u8[:]) = "gh_wipe8";
+extern fn wipe(s: u32[:]) = "gh_wipe32";
+
 fn rotr(x: u32, n: u32) -> u32 { x >> n | x << (32 - n) }
 
 fn rotl(x: u32, n: u32) -> u32 { x << n | x >> (32 - n) }

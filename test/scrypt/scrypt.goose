@@ -67,4 +67,12 @@ fn main() {
     var short: u8[20] = [0; 20];
     hash::scrypt(short, "pleaseletmein", "SodiumChloride", 16384, 8, 1);
     check::that("its first 20 bytes alone", short == dk[..20]);
+
+    var w: u8[5] = [1; 5];
+    hash::wipe(w[1..4]);
+    check::that("wipe zeroes its slice, and nothing past it",
+                w[0] == 1 && w[1] == 0 && w[2] == 0 && w[3] == 0 && w[4] == 1);
+    var words: u32[3] = [0xffffffff; 3];
+    hash::wipe(words[..2]);
+    check::that("and slices of words", words[0] == 0 && words[1] == 0 && words[2] == 0xffffffff);
 }

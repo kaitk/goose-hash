@@ -16,46 +16,40 @@ None yet.
 
 ## Feature requests
 
-### Goose has no secure random bytes
+### Goose has no erasure the C compiler keeps
 
-Found on `v2026.2` (`3ee3871`), and still so on master at `4c58784`, 2026-10-19.
-Status: open; not reported upstream.
+Found on `v2026.6` (`052dc6f`), 2026-12-20. Status: open; not reported upstream, a
+candidate issue.
 
-The stdlib's one source of entropy is `random_seed() -> u64`, in `os`, "Entropy, for
-seeding an rng". The runtime's `gs_os_random_u64` (`src/runtime/runtime_os.h`) reads 8 bytes
-from `/dev/urandom` on POSIX. On Windows, or where `/dev/urandom` can't be opened or
-read, it returns a splitmix64 mix of the clocks, the process id, and an address, with
-no sign that it did. Its own comment says so:
-
-```c
-/* Entropy for seeding a PRNG (not cryptographic): /dev/urandom where there
-   is one; on Windows a splitmix64 mix of the clocks, the process id and an
-   address, which needs no library beyond the runtime's. */
-```
-
-That's right for seeding `rng`, but not for a nonce or a key, and no Goose code can
-reach the OS's secure source on Windows. Expected: a stdlib function that fills a slice
-from the OS's cryptographically secure source, `BCryptGenRandom` on Windows and
-`getentropy` or `getrandom` elsewhere, and fails loudly rather than fall back.
+A key or a password's derivative should be zeroed before its memory is freed or goes
+out of scope. In Goose that is a loop or `fill` of zeros on memory nothing reads
+again, and Goose emits it to C as it is, where such stores are dead: clang and GCC
+remove them at `-O2`, and nothing in the spec or the stdlib promises they stay. No
+`volatile`, no `explicit_bzero`, no barrier. Expected: a stdlib function that zeroes
+a slice and that no optimization removes, as C11's `memset_s`, `explicit_bzero`, and
+Rust's `zeroize` do.
 
 ```goose
-// A SCRAM client nonce, 18 bytes that must not be predictable. On Windows its
-// seed is the clocks, the process id, and an address.
+// The table is dead after the loop, so the C compiler may drop the zeroing.
 import std;
-import os;
+
+fn derive(out: u8[:]) {
+    var table: u8[>..] = [];
+    table.push_n(7, 1 << 20);
+    out[0] = table[out.len];
+    for i in table.len { table[i] = 0; }
+}
 
 fn main() {
-    var r = rng { random_seed() };
-    var nonce: u8[18] = [0; 18];
-    for i in 18 { nonce[i] = (r.rand_u64() >> 56) as! u8; }
-    print(nonce[0]);
+    var k: u8[8] = [0; 8];
+    derive(k);
+    print(k[0]);
 }
 ```
 
-Workaround: `hash::random_bytes` fills a slice from the OS's source through
-`shim/random.c` ([decisions](decisions.md)). A fix is a small function in the runtime,
-which already calls the OS in `runtime_os.h`, but it links `bcrypt` on Windows, which
-the runtime avoids today; it's still far less work than the SHA instructions below.
+Workaround: `hash::wipe`, in `shim/wipe.c`, a `memset` followed by an empty `asm`
+that may read the memory, or `volatile` stores where the compiler has no GNU `asm`
+([decisions](decisions.md)). A fix is one small runtime function, the same few lines.
 
 ### Goose has no SHA instructions
 

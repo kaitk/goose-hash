@@ -64,18 +64,18 @@ with its reason and the trade-off that matters.
   predicted, and Goose's `random_seed()` is for seeding `rng`, not for secrets. At
   `v2026.2` (`3ee3871`) and on master at `4c58784`, the runtime's `gs_os_random_u64`
   reads 8 bytes from `/dev/urandom` on POSIX, and on Windows, or where that file can't
-  be read, returns a mix of the clocks, the process id, and an address
-  ([findings](goose-findings.md#goose-has-no-secure-random-bytes)). If the OS's source
-  fails, `random_bytes` aborts the program, as `pbkdf2_sha256` does on a count below
-  1, rather than return an error: no caller can do anything safe with fewer or weaker
-  bytes, and the sources it uses don't fail on a supported OS once it has booted.
+  be read, returns a mix of the clocks, the process id, and an address. If the OS's
+  source fails, `random_bytes` aborts the program, as `pbkdf2_sha256` does on a count
+  below 1, rather than return an error: no caller can do anything safe with fewer or
+  weaker bytes, and the sources it uses don't fail on a supported OS once it has
+  booted.
   Random bytes are a primitive that nonces and keys are taken from, not the key
   generation that "Hashes and MACs only" leaves to OpenSSL. The C goes away when
-  Goose's stdlib has secure random bytes. Rejected: `random_seed()`, which is weak
-  on Windows; reading `/dev/urandom` from Goose, which has no Windows equivalent; and
-  leaving each caller to bring its own C. The trade-off: one more C file for the
-  package to keep correct on each OS, and `bcrypt.lib` linked into every Windows
-  program that imports the package.
+  Goose's stdlib has secure random bytes, which the pinned `v2026.6` has (task 007).
+  Rejected: `random_seed()`, which is weak on Windows; reading `/dev/urandom` from
+  Goose, which has no Windows equivalent; and leaving each caller to bring its own C.
+  The trade-off: one more C file for the package to keep correct on each OS, and
+  `bcrypt.lib` linked into every Windows program that imports the package.
 - **No `/dev/urandom` fallback; Linux 3.17 or later (2026-10-19).** This replaces the
   part of the decision above that read `/dev/urandom` where `getentropy` fails with
   `ENOSYS`, on a Linux kernel before 3.17, which lacks `getrandom`. `ENOSYS` now fails
@@ -94,18 +94,34 @@ with its reason and the trade-off that matters.
   `scrypt_hash` writes `$scrypt$ln=16,r=8,p=2$<salt>$<key>` with a 16-byte random
   salt and a 32-byte key, and `scrypt_verify` reads that form back. The defaults are
   among OWASP's scrypt settings. `scrypt_verify` refuses a string asking for more
-  than a 256 MiB table or 1 GiB of table passes before deriving anything, so a
-  damaged or hostile database can't exhaust a server. This changes "Nothing branches
-  or indexes memory on secret data" for scrypt alone: ROMix reads its table at an
-  index taken from data that depends on the password, which is how scrypt is memory
-  hard. A process sharing the CPU's caches might learn something of that pattern;
-  an attacker who already runs code beside the server is outside what a password
-  hash can defend. Rejected: Argon2id, OWASP's first choice and free of that pattern
-  in its first pass, which needs BLAKE2b and several times the code, with no user
-  yet; bcrypt, which cuts a password at 72 bytes; PBKDF2 alone, which needs almost no
-  memory. The trade-off: a hash takes 64 MiB and about a quarter of a second of one
+  than 256 MiB in all, 128 × r × (N + p + 2) bytes for the table, the blocks, and the
+  scratch, or 1 GiB of table passes, before deriving anything, so a damaged or
+  hostile database can't exhaust a server; it refuses a string longer than its
+  grammar allows, 218 bytes, before splitting it, and an empty salt, as the PHC
+  format requires. This changes "Nothing branches or indexes memory on secret data"
+  for scrypt alone: ROMix reads its table at an index taken from data that depends on
+  the password, which is how scrypt is memory hard. A process sharing the CPU's
+  caches might learn something of that pattern; an attacker who already runs code
+  beside the server is outside what a password hash can defend. Rejected: Argon2id,
+  OWASP's first choice and free of that pattern in its first pass, which needs
+  BLAKE2b and several times the code, with no user yet; bcrypt, which cuts a password
+  at 72 bytes; PBKDF2 alone, which needs almost no memory. The trade-off: a hash takes 64 MiB and about a quarter of a second of one
   core ([results](results.md#scrypt-at-n--216-r--8-p--2)), which a server must
   schedule, one hash at a time per core it gives them.
+
+- **Wiping scrypt's buffers, in C (2026-12-20).** This extends the C allowance to a
+  third purpose: `hash::wipe` zeroes a `u8[:]` or `u32[:]` slice through
+  `shim/wipe.c`, a `memset` in a function that isn't inlined, followed by an empty
+  `asm` that may read the memory, and a loop of `volatile` stores where the compiler
+  lacks GNU `asm` (MSVC, TinyCC). `scrypt` wipes its blocks, table, and scratch as it
+  returns, `scrypt_hash` its key, and `scrypt_verify` the key it derived. Reason: the
+  table holds 64 MiB derived from the password, and freed memory goes back to the
+  allocator as it is; Goose has no store the C compiler must keep, and dead stores
+  before a free are what the C compiler removes
+  ([findings](goose-findings.md#goose-has-no-erasure-the-c-compiler-keeps)). The C
+  goes away when Goose has such an erasure. Rejected: zeroing in Goose, which
+  `-O2` may drop without a sign. The trade-off: one more C file, an abort skips the
+  wipes, and PBKDF2's HMAC states, which hold the password's pads, aren't wiped.
 
 ## Open
 

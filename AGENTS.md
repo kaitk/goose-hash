@@ -86,17 +86,20 @@ Several agents work in these repositories at once (2026-10-20).
 
 ## Goose, and C only for what Goose can't reach
 
-- The package is Goose, and imports no other package. Its exceptions are two C files
+- The package is Goose, and imports no other package. Its exceptions are three C files
   built through `hash.build`, for what Goose can't reach yet
-  ([decisions](docs/decisions.md), 2026-10-19). Nothing else goes in C.
+  ([decisions](docs/decisions.md), 2026-10-19 and 2026-12-20). Nothing else goes in
+  C.
   - `shim/sha.h`, with `shim/sha.c` compiling it for `goose run`: SHA-1's and
     SHA-256's compression functions on the CPU's SHA instructions, inlined into the
     program's own C. The Goose rounds stay as the fallback, tested with
     `GOOSE_HASH_PORTABLE=1`, and the C goes away once Goose's stdlib has SHA on the
     instructions (task 003).
   - `shim/random.c`: the OS's secure random source, for `random_bytes`. It never
-    falls back to anything weaker, and goes away once Goose's stdlib has secure random
-    bytes on every platform.
+    falls back to anything weaker, and goes away once the package uses the secure
+    random bytes Goose's stdlib now has (task 007).
+  - `shim/wipe.c`: `wipe`, zeroing a secret with stores the C compiler keeps, for
+    scrypt's buffers. It goes away once Goose has such an erasure.
 - Other languages belong in `bench/` only, as the language of the library the package
   is measured against: C for OpenSSL's libcrypto.
 - Hashes, MACs, and the OS's random bytes only. Ciphers, signatures, and key

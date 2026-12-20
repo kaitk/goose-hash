@@ -12,10 +12,11 @@ SCRAM-SHA-256, and goose-rest for verifying a JWT. It holds hashes, MACs, and th
 random bytes only. Ciphers, signatures, and key generation stay in OpenSSL, through
 goose-tls.
 
-The functions are Goose, not bindings to OpenSSL. Two parts are in C, for what Goose
+The functions are Goose, not bindings to OpenSSL. Three parts are in C, for what Goose
 can't reach yet: SHA-1's and SHA-256's compression function on the CPU's SHA
-instructions ([SHA instructions](#the-sha-instructions)), and the OS's secure random
-source ([random bytes](#random-bytes)). Bytes go in as `u8[:]` slices and
+instructions ([SHA instructions](#the-sha-instructions)), the OS's secure random
+source ([random bytes](#random-bytes)), and a wipe the C compiler can't drop
+([scrypt](#scrypt)). Bytes go in as `u8[:]` slices and
 digests come out as fixed arrays, `u8[20]` or `u8[32]`, which need no allocation and
 can be compared with `==` or sliced to a `u8[:]`.
 
@@ -57,9 +58,11 @@ can be compared with `==` or sliced to a `u8[:]`.
   slice `out` with the key derived at cost `n`, block size `r`, and parallelism `p`.
   RFC 7914 §2's bounds hold: `n` a power of 2 above 1 and below 2^(16`r`), and `r`
   and `p` positive with `r` × `p` below 2^30. Other values abort the program before
-  anything is derived. It holds 128 × `r` × `n` bytes for its table, and 128 × `r`
-  × `p` more, while it runs, and its time grows with `n` × `r` × `p`; a caller that
-  takes them from an untrusted source must cap them, as `scrypt_verify` does.
+  anything is derived. `out` must be 1 to (2^32 − 1) × 32 bytes, as RFC 7914 §2 has
+  it; another length aborts before anything is allocated. It holds 128 × `r` × `n`
+  bytes for its table, 128 × `r` × `p` for its blocks, and 256 × `r` of scratch while
+  it runs, and its time grows with `n` × `r` × `p`; a caller that takes them from an
+  untrusted source must cap them, as `scrypt_verify` does. `salt` may be empty.
 - `hash::scrypt_hash(out, password, ln = 16, r = 8, p = 2)`: appends to the `u8[>..]`
   `out` a PHC string for `password`, `$scrypt$ln=16,r=8,p=2$<salt>$<key>`: scrypt at
   `n` = 2^`ln`, a 16-byte salt from `random_bytes`, and a 32-byte key, both in
@@ -70,6 +73,8 @@ can be compared with `==` or sliced to a `u8[:]`.
 - `hash::equal(a, b) -> bool`: whether two byte slices hold the same bytes, in a time
   that depends on their lengths only. Compare a received MAC with the expected one
   with it, not with `==`, which returns at the first difference.
+- `hash::wipe(s)`: zeroes the `u8[:]` or `u32[:]` slice `s` through `shim/wipe.c`, so
+  the C compiler can't drop the stores as dead ([below](#scrypt)).
 - `hash::random_bytes(out)`: fills the `u8[:]` slice `out`, of any length, with bytes
   from the OS's cryptographically secure random source, for a nonce, a salt, or a key.
   An empty slice is no error. If the source fails, the program aborts with a message
@@ -131,10 +136,10 @@ or a key.
 
 ## Random bytes
 
-Goose's `random_seed()` is entropy for seeding `rng`, and on Windows it's a mix of the
-clocks, the process id, and an address
-([findings](goose-findings.md#goose-has-no-secure-random-bytes)). So `random_bytes`
-calls `shim/random.c`, which asks the OS directly:
+Goose's `random_seed()` is entropy for seeding `rng`, and at `v2026.2` Goose had
+nothing for secrets. So `random_bytes` calls `shim/random.c`, which asks the OS
+directly. The pinned `v2026.6` has `random_bytes`, in `os`, from the OS's secure
+source on every platform; task 007 moves to it and drops the C.
 
 | Platform | Source |
 |---|---|
@@ -172,13 +177,25 @@ mixed blocks, gives the key. The blocks are mixed as 32-bit little-endian words,
 a table of `u32`s, and read back to bytes once at the end. One table serves each of
 the `p` blocks in turn, so the memory doesn't grow with `p`; the time does.
 
-`scrypt_verify` splits the PHC string at its `$`s and accepts only
+Each buffer, the blocks, the table, and the scratch, is sized once before use, so no
+reallocation leaves a copy behind, and `scrypt` wipes all three with `wipe` as it
+returns. `scrypt_hash` wipes its key once it is written out, and `scrypt_verify` the
+key it derived. Goose can't zero memory in a way the C compiler must keep, since
+stores to memory nothing reads again are dead to it, so `wipe` is C
+([decisions](decisions.md)). An abort skips the wipes, and the HMAC states inside
+PBKDF2, which hold the password's pads, aren't wiped.
+
+`scrypt_verify` refuses a string longer than 218 bytes, the longest its grammar
+takes, before it splits it. It then accepts only
 `$scrypt$ln=<ln>,r=<r>,p=<p>$<salt>$<key>`: the parameters in that order, as
-decimals with no sign or leading zero, and the salt and key in base64 without
-padding. Before it derives anything it checks what the string asks for: `ln` from 1
-to 20, a table of at most 256 MiB (128 × `r` × 2^`ln` bytes), `p` times the table at
-most 1 GiB, RFC 7914's own bounds, a salt of at most 64 bytes, and a key of 16 to 64
-bytes. So a string from a damaged or hostile database can't make
+decimals of at most 9 digits with no sign or leading zero, and the salt and key in
+base64 without padding, at most 86 characters each, which it checks before decoding.
+Before it derives anything it checks what the string asks for: `ln` from 1 to 20, at
+most 256 MiB in all (128 × `r` × (2^`ln` + `p` + 2) bytes: the table, the blocks,
+and the scratch), `p` times the table at most 1 GiB, RFC 7914's own bounds, a salt
+of 1 to 64 bytes, as the PHC string format requires, and a key of 16 to 64 bytes.
+The memory bound is computed in blocks of 128 × `r` bytes, so no product of the
+parameters can overflow. So a string from a damaged or hostile database can't make
 it take more than a few seconds or a quarter of a gigabyte, and a key too short to
 resist a guess never matches. It then derives a key as long as the stored one and
 compares the two with `equal`. `scrypt_hash` checks its parameters against the same
