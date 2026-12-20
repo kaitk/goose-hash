@@ -69,8 +69,11 @@ int main(int argc, char **argv) {
             if (scrypt) {
                 // maxmem above the 64 MiB table and the 2 KiB of blocks: its
                 // default, 32 MiB, refuses N = 2^16 at r = 8.
-                EVP_PBE_scrypt((const char *)data, size, (const unsigned char *)salt,
-                               strlen(salt), 1 << 16, 8, 2, 128 << 20, out, 32);
+                if (!EVP_PBE_scrypt((const char *)data, size, (const unsigned char *)salt,
+                                    strlen(salt), 1 << 16, 8, 2, 128 << 20, out, 32)) {
+                    fprintf(stderr, "EVP_PBE_scrypt failed\n");
+                    return 1;
+                }
             } else if (size == 8) {
                 PKCS5_PBKDF2_HMAC((const char *)data, size, (const unsigned char *)salt,
                                   strlen(salt), 4096, md, 32, out);
