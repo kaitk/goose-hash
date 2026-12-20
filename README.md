@@ -45,7 +45,7 @@ random inputs, on the SHA instructions and on the Goose rounds
 ```goose
 import std;
 import base64;
-import hash from "github.com/kaitk/goose-hash@v0.0.6";
+import hash from "github.com/kaitk/goose-hash@v0.0.7";
 
 fn main() {
     let d = hash::sha256("abc");                       // u8[32]
