@@ -182,7 +182,8 @@ bytes each, and the time do.
 
 Each buffer, the blocks, the table, and the scratch, is sized once before use, so no
 reallocation leaves a copy behind, and `scrypt` wipes all three with `wipe` as it
-returns. `scrypt_hash` wipes its key once it is written out, and `scrypt_verify` the
+returns, then gives their pages back to the OS with `trim_memory`, since the thread would
+keep them. `scrypt_hash` wipes its key once it is written out, and `scrypt_verify` the
 key it derived and the stored one it decoded. HMAC wipes its copy of the key, the
 padded key, and its keyed states, and PBKDF2 its states and each block's `u` and
 `t`, so the password's pads don't outlive a call. Goose can't zero memory in a way the

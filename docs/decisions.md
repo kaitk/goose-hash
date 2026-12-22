@@ -135,6 +135,18 @@ with its reason and the trade-off that matters.
   that a wipe ran: it would need a hook on the hash's path, which the package keeps
   free of code for one test.
 
+- **scrypt gives its memory back itself (2026-12-23).** `scrypt` calls `os`'s
+  `trim_memory` once its buffers have ended. A Goose thread keeps the pages its stacks
+  once used, so a server that hashed a password held 64 MiB for good, and 64 MiB more
+  after a hash from a deeper call: 75 MB before and 140 MB after its first sign-in on
+  Linux, against 10 MB with the trim. OpenSSL's scrypt frees its table, and callers
+  expect the same here. The trade-off: the trim takes the unused pages of all the calling
+  thread's stacks, not only scrypt's, and the next hash faults its pages in again; at
+  the defaults that made no difference beyond the noise, 370 ms a sign-in either way
+  (arm64 in Docker on an Apple M1 Pro, Goose `v2026.6`). Rejected: a comment that tells each
+  caller to trim, which one forgets without a sign; and a thread for each hash, whose
+  stacks go with it, which costs the same page faults and a queue for the answer.
+
 ## Open
 
 - Whether to offer the package to Goose's stdlib, beside `base64` and `json`, once it

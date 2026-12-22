@@ -6,6 +6,7 @@
 namespace hash;
 
 import std;
+import os;
 import base64;
 
 fn load_le32(s: const u8[:], i: i64) -> u32 {
@@ -114,9 +115,18 @@ fn scrypt_valid(n: i64, r: i64, p: i64) -> bool {
 
 // Fills `out`, 1 to (2^32 - 1) * 32 bytes, with the key scrypt derives from
 // password and salt at cost N, block size r, and parallelism p. It holds
-// 128r(N + p + 2) bytes for as long as it runs, and wipes them before it
-// returns; its time grows with rNp.
+// 128r(N + p + 2) bytes for as long as it runs, wipes them, and gives them back
+// to the OS before it returns; its time grows with rNp.
 fn scrypt(out: u8[:], password: const u8[:], salt: const u8[:], n: i64, r: i64, p: i64) {
+    scrypt_derive(out, password, salt, n, r, p);
+    // A thread keeps the pages its stacks once used, so a server would hold
+    // 64 MB for good after one hash, and again for a hash from a deeper call.
+    // Only here, once scrypt_derive's buffers have ended, are they unused.
+    // The next hash takes fresh pages, so a refusal by the OS costs memory only.
+    trim_memory();
+}
+
+fn scrypt_derive(out: u8[:], password: const u8[:], salt: const u8[:], n: i64, r: i64, p: i64) {
     guard out.len >= 1 else { abort("hash::scrypt: the key must be at least 1 byte"); }
     pbkdf2_sha256_check_length(out.len);
     guard scrypt_valid(n, r, p) else {

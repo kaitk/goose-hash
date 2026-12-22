@@ -103,8 +103,8 @@ function's contract.
   source, such as a server's SCRAM challenge, before calling it.
 - `hash::scrypt(out, password, salt, n, r, p)`: fills `out` with scrypt's key at cost
   `n`, block size `r`, and parallelism `p`. It holds 128 × `r` × (`n` + `p` + 2) bytes
-  while it runs, and wipes them before it returns; parameters or a key length RFC 7914
-  doesn't allow abort.
+  while it runs, and wipes them and gives them back to the OS before it returns;
+  parameters or a key length RFC 7914 doesn't allow abort.
 - `hash::scrypt_hash(out, password, ln = 16, r = 8, p = 2)`: appends a PHC string,
   `$scrypt$ln=16,r=8,p=2$<salt>$<key>`, with a random 16-byte salt and a 32-byte key,
   for storing a password. The defaults take 64 MiB and about a quarter of a second
