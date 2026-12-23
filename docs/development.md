@@ -64,6 +64,7 @@ Use the Goose pin in [README.md](../README.md#pins). The scripts also need:
 | C compiler | what `goose build` finds: clang or gcc; on Windows, clang-cl, MSVC, or clang from the Visual Studio Build Tools | `goose build` and `bench/ref.c` |
 | Python | 3, standard library alone | `test/run_tests.py` and `scripts/against_python.py` |
 | OpenSSL | 3 or later, headers and `libcrypto`, and its `openssl` command | the benchmark's reference |
+| libxcrypt | `libcrypt.so.1`, as Linux distributions install it; no headers | bcrypt's reference, in `scripts/against_python.py` and the benchmark; without it, bcrypt goes unchecked against it |
 | POSIX shell, curl, shasum or sha256sum | on `PATH` | test and benchmark scripts |
 
 macOS's own `/usr/bin/openssl` is LibreSSL, and macOS has no OpenSSL headers:
@@ -161,7 +162,16 @@ rounds, so the fallback stays tested wherever the instructions run.
    string from Python's `hashlib.scrypt`, a hash from `scrypt_hash` verified, and
    strings it must refuse: another form, a malformed decimal or base64, parameters past
    its limits, and a key or salt of the wrong length; and the abort on an N that isn't
-   a power of 2. `test/compare/` checks `equal` on equal slices, a difference at either end,
+   a power of 2. `test/bcrypt/` checks `bcrypt_verify` against Openwall's crypt_blowfish
+   1.3 vectors and those Damien Miller made with OpenBSD's bcrypt for jBCrypt, at costs
+   5 to 10: `$2a$`, `$2b$`, and `$2y$` as one, `$2x$` refused, crypt_blowfish's own `$2a$`
+   hashes that its safety measure changed refused beside OpenBSD's that match, and a
+   password over 72 bytes refused where its first 72 match; and a NUL, another
+   password, another salt, hash, or cost. It checks `bcrypt_cost` at 4, 5, 10, and 31,
+   and on strings it and `bcrypt_verify` must refuse: another version, a cost outside 4
+   to 31 or not two digits, another length, trailing bytes, characters outside bcrypt's
+   base64, and a salt or hash whose last character has its spare bits set.
+   `test/compare/` checks `equal` on equal slices, a difference at either end,
    and different lengths. `test/random/` checks that `random_bytes` fills exactly the
    slice given, that two draws of 32 bytes differ, that 1,000 draws of 64 bytes and
    one of 70,000 bytes each hold all 256 byte values, that the 70,000 bytes have no
@@ -177,7 +187,14 @@ rounds, so the fallback stays tested wherever the instructions run.
    once at 4,096; `equal` on slices that are equal, differ in one bit, or differ in
    length; and scrypt at N from 2 to 256, r from 1 to 4, and p from 1 to 3, against
    `hashlib.scrypt`. Input lengths cluster around one and two 64-byte blocks, and some run to
-   100 KB; key lengths cluster around 32 and 64 bytes, and run to 200. The seed is 0;
+   100 KB; key lengths cluster around 32 and 64 bytes, and run to 200. Then, where the
+   system has libxcrypt, as Linux does, 300 bcrypt hashes it makes through `ctypes`
+   (`crypt_rn`) at cost 4 or 5, `$2a$`, `$2b$`, `$2x$`, or `$2y$`, from random salts and
+   passwords of 0 to 99 bytes, many with the top bit set or all `\xff`: each checked
+   with its password, with another or a long one's first 72 bytes, and now and then
+   with the salt's spare bits set. A `$2a$` hash must match where libxcrypt's `$2b$`
+   hash of the same password and salt is the same. Elsewhere, macOS and Windows among
+   them, it says that bcrypt goes unchecked. The seed is 0;
    `--cases N` and `--seed S` change them. Each run first asks `build/digest` which
    rounds it is on (`hash::sha_instructions()`), and fails if the answer isn't what
    the CPU should give: the instructions on macOS on arm64, and on Linux where
@@ -289,6 +306,8 @@ push came, so quick pushes would leave commits with no result (2026-12-10).
 - `ref`, from `bench/ref.c`, which times the same case with OpenSSL's libcrypto through
   the same loop: `EVP_Digest` with the digest fetched once, as `openssl speed` does,
   `PKCS5_PBKDF2_HMAC`, and `EVP_PBE_scrypt`. `OPENSSL` names the prefix it builds against.
+  OpenSSL has no bcrypt, so for the bcrypt cases `ref` loads libxcrypt's
+  `libcrypt.so.1`, or `libcrypt.so.2`, when it runs and checks the same hash with `crypt_rn`.
 - `openssl`, a link to that prefix's `openssl` command.
 
 `bench/run.sh` then prints a Markdown table: for each case, the package's, `ref`'s, and
@@ -296,13 +315,16 @@ for the hashes `openssl speed -evp`'s nanoseconds a call, median and best of `RU
 runs (default 10), and the median as MB/s. The cases are SHA-1 of 60 bytes, SHA-256 of
 64 bytes and of 1 MB, 32 bytes of PBKDF2-HMAC-SHA-256 at 4,096 iterations, and 32
 bytes of scrypt at N = 2^16, r = 8, p = 2 (`scrypt-16`), 4 calls a run; `CASES` picks
-some.
+some. `CASES` also takes `bcrypt-10`, `bcrypt-12`, and `bcrypt-14`, an 8-byte password
+checked against its `$2b$` hash at that cost, 4 calls a run at 10 and 1 at 12 and 14,
+whose reference runs where libxcrypt does, on Linux.
 
 ```sh
 bench/build.sh
 bench/run.sh
 GOOSE_HASH_PORTABLE=1 OPENSSL_armcap=0 bench/run.sh   # both without the SHA instructions
 CASES=pbkdf2-4096 RUNS=20 bench/run.sh
+CASES="bcrypt-10 bcrypt-12 bcrypt-14" RUNS=3 bench/run.sh
 ```
 
 `GOOSE_HASH_PORTABLE=1` runs the package on its Goose rounds, and `OPENSSL_armcap=0`

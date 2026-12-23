@@ -1,0 +1,58 @@
+U*U: ok
+U*U*: ok
+U*U*U: ok
+98 bytes, which bcrypt cuts to 72: ok
+their first 72: ok
+$2x$, \xa3: ok
+$2x$, \xff\xff\xa3: ok
+$2y$, \xff\xff\xa3: ok
+crypt_blowfish's $2a$, \xff\xff\xa3: ok
+OpenBSD's $2a$, \xff\xff\xa3: ok
+$2b$, \xff\xff\xa3: ok
+$2y$, \xa3: ok
+$2a$, \xa3: ok
+$2b$, \xa3: ok
+$2x$, 1\xa3345: ok
+$2x$, \xff\xa3345: ok
+$2x$, \xff\xa334\xff\xff\xff\xa3345: ok
+$2y$, \xff\xa334\xff\xff\xff\xa3345: ok
+crypt_blowfish's $2a$, \xff\xa334\xff\xff\xff\xa3345: ok
+OpenBSD's $2a$, \xff\xa334\xff\xff\xff\xa3345: ok
+$2y$, \xff\xa3345: ok
+$2a$, \xff\xa3345: ok
+$2a$, \xa3ab: ok
+$2x$, \xa3ab: ok
+$2y$, \xa3ab: ok
+$2x$, \xd1\x91: ok
+$2x$, \xd0\xc1\xd2\xcf\xcc\xd8: ok
+72 bytes of \xaa and more: ok
+72 bytes of \xaa: ok
+\xaa\x55, 72 bytes: ok
+\x55\xaa\xff, 72 bytes: ok
+the empty password: ok
+"", cost 6: ok
+"", cost 8: ok
+a, cost 6: ok
+a, cost 8: ok
+abc, cost 6: ok
+abc, cost 8: ok
+a to z, cost 6: ok
+a to z, cost 8: ok
+symbols, cost 6: ok
+symbols, cost 8: ok
+"", cost 10: ok
+a, cost 10: ok
+abc, cost 10: ok
+a to z, cost 10: ok
+symbols, cost 10: ok
+abc, cost 6, as $2b$: ok
+abc, cost 6, as $2y$: ok
+abd: ok
+abc and a NUL, which bcrypt reads as abc: ok
+a NUL and abc: ok
+abc\0abc: ok
+abc\0abc\0abc: ok
+abc\0 18 times, 72 bytes: ok
+abc, cost 6, the hash's first character changed: ok
+abc, cost 6, the salt's first character changed: ok
+abc, as cost 7: ok

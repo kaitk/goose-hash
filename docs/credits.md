@@ -2,7 +2,8 @@
 
 The package's Goose implements the standards below from their text, and its C follows
 one public-domain implementation; this page names what it takes from each. OpenSSL is
-the benchmark's reference ([results](results.md)); when the package takes an idea from
+the benchmark's reference ([results](results.md)), and libxcrypt bcrypt's, in the
+benchmark and in `scripts/against_python.py`; when the package takes an idea from
 it or another implementation, this page names it.
 
 | Source | What the package takes |
@@ -17,6 +18,11 @@ it or another implementation, this page names it.
 | RFC 7914, §8 to §12 | Test vectors for the Salsa20/8 core, BlockMix, ROMix, PBKDF2-HMAC-SHA-256, and scrypt |
 | The [PHC string format](https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md) | The `$scrypt$ln=…,r=…,p=…$<salt>$<key>` string, its decimals, and its base64 without padding |
 | RFC 6455, §1.3 | The WebSocket handshake example |
+| Bruce Schneier, *Description of a New Variable-Length Key, 64-Bit Block Cipher (Blowfish)*, FSE 1993 | Blowfish's round function, its 16 rounds, and its initial P-array and S-boxes, the hexadecimal digits of pi's fraction, which the package's tables were computed from and checked against |
+| Niels Provos and David Mazières, *A Future-Adaptable Password Scheme*, USENIX 1999 | bcrypt: EksBlowfish's key schedule, salted and keyed 2^cost times, and `OrpheanBeholderScryDoubt` enciphered 64 times |
+| OpenBSD's `lib/libc/crypt/bcrypt.c` | The `$2b$` form: the password and its NUL as the key, at most 72 bytes; the 23 bytes of the hash; bcrypt's base64; and a check that compares the whole string, so a salt with spare bits set never matches |
+| Openwall's [crypt_blowfish](https://www.openwall.com/crypt/) 1.3, by Solar Designer, `wrapper.c` | Test vectors, `$2x$` and `$2y$`, and the `$2a$` hashes its 2011 safety measure changes |
+| [jBCrypt](https://www.mindrot.org/projects/jBCrypt/)'s `TestBCrypt.java`, by Damien Miller | Test vectors made with OpenBSD's bcrypt, at costs 6, 8, and 10 |
 
 Two techniques are common practice rather than any one library's:
 

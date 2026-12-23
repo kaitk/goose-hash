@@ -110,7 +110,8 @@ with its reason and the trade-off that matters.
   beside the server is outside what a password hash can defend. Rejected: Argon2id,
   OWASP's first choice and free of that pattern in its first pass, which needs
   BLAKE2b and several times the code, with no user yet; bcrypt, which cuts a password
-  at 72 bytes; PBKDF2 alone, which needs almost no memory. The trade-off: a hash takes 64 MiB and about a quarter of a second of one
+  at 72 bytes, for new hashes (a check of hashes made elsewhere came later, below);
+  PBKDF2 alone, which needs almost no memory. The trade-off: a hash takes 64 MiB and about a quarter of a second of one
   core ([results](results.md#scrypt-at-n--216-r--8-p--2)), which a server must
   schedule, one hash at a time per core it gives them.
 
@@ -146,6 +147,41 @@ with its reason and the trade-off that matters.
   (arm64 in Docker on an Apple M1 Pro, Goose `v2026.6`). Rejected: a comment that tells each
   caller to trim, which one forgets without a sign; and a thread for each hash, whose
   stacks go with it, which costs the same page faults and a queue for the answer.
+
+- **bcrypt, checked but never made (2026-12-23).** `hash::bcrypt_verify(password,
+  stored)` checks a password against a bcrypt hash made elsewhere, and
+  `hash::bcrypt_cost(stored)` reads a hash's cost; nothing in the package makes a
+  bcrypt hash, so its own stored passwords stay scrypt's, and Blowfish stays inside
+  the check, not a cipher the package offers. Reason: Waddle's basic auth
+  (its task 011) must accept the hashes a Caddy deployment already holds, and Caddy's
+  `basic_auth` and `caddy hash-password` make bcrypt, as `htpasswd -B` does. The
+  decision above rejected bcrypt for new hashes because it reads no more than 72 bytes
+  of a password, so a longer one passes for its first 72; a check that makes no hash
+  adds no such hash, and it refuses the case: a password over 72 bytes, or with a NUL,
+  which bcrypt would also stop at, is `false` rather than cut. `$2a$`, `$2b$`, and
+  `$2y$` are read as one algorithm, OpenBSD's `$2b$`. OpenBSD takes `$2a$` and `$2b$`,
+  one algorithm below 255 bytes, and refuses `$2y$`; the package reads `$2y$` as the
+  same on purpose, since `htpasswd -B` and PHP write it and crypt_blowfish computes it
+  as OpenBSD's `$2b$`. Go's `x/crypto/bcrypt`, which Caddy uses, writes `$2a$` with
+  OpenBSD's algorithm. crypt_blowfish's `$2a$` (libxcrypt, PHP, Apache's `htpasswd`)
+  is the same but for a few passwords with 8-bit bytes, `\xff` among them, whose
+  hashes its 2011 safety measure changes: those don't verify here. `$2x$`, its mark for hashes
+  made with its old sign-extension bug, and any other form are refused. A string must
+  be the 60 bytes every bcrypt writes, with the bits past the salt's and the hash's
+  last bytes zero; OpenBSD, which compares the string it computes with the stored one,
+  refuses any other too. Blowfish's S-boxes are read at indexes taken from data that
+  depends on the password, as in every bcrypt: a second exception to "Nothing branches
+  or indexes memory on secret data", for the reason scrypt's table is one. The key
+  schedule's state, the key's words, and the hash computed are wiped with `wipe`.
+  Each step of the cost doubles a check's time, and cost 31 takes days, so
+  `bcrypt_verify` has no limit of its own: the caller bounds the cost with
+  `bcrypt_cost` before it checks, as Waddle does at 4 to 14. Rejected: the system's
+  `crypt()`, which nginx and HAProxy call, which needs C and has no bcrypt on macOS or
+  Windows; and a bcrypt that makes hashes too, which would put the 72-byte cut in the
+  package's own. The trade-off: about 200 lines of Goose, with Blowfish's tables of
+  pi's digits, for one user to keep; and a check at cost 14, Caddy's default, takes
+  about 0.7 s of one core ([results](results.md#bcrypt-at-cost-10-12-and-14)), which a
+  server must schedule as it does scrypt's.
 
 ## Open
 

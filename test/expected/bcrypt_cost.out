@@ -1,0 +1,51 @@
+$2a$05$: 5
+$2b$05$: 5
+$2y$05$: 5
+cost 4, the least: 4
+cost 10: 10
+cost 31, the most: 31
+the vector verifies: ok
+$2x$: ok
+$2c$: ok
+$2A$: ok
+$3a$: ok
+$2$, without a letter: ok
+no leading $: ok
+another character for the leading $: ok
+another character for the $ after the version: ok
+another character for the $ after the cost: ok
+cost 3: ok
+cost 32: ok
+cost 99: ok
+cost 00: ok
+one digit of cost: ok
+three digits of cost: ok
+a sign in the cost: ok
+a space in the cost: ok
+a letter in the cost: ok
+the byte after 9 in the cost, 0:: ok
+the byte before 0 in the cost, 1/: ok
+59 bytes: ok
+61 bytes, a character after the hash: ok
+a newline after the hash: ok
+a NUL after the hash: ok
+a $ after the hash: ok
+empty: ok
+the salt alone: ok
+a $ between the salt and the hash: ok
+standard base64's + in the salt: ok
+standard base64's = at the hash's end: ok
+a - in the hash: ok
+a * in the salt: ok
+a NUL in the salt: ok
+a byte above 0x7F in the hash: ok
+a space in the hash: ok
+the salt's last character with spare bits set, / for .: ok
+the salt's last character with spare bits set, D for .: ok
+the salt's last character with the top spare bit alone set, 2 for .: ok
+the salt's last character another with spare bits clear, O for .: 5
+which doesn't match: ok
+the hash's last character with spare bits set, X for W: ok
+the hash's last character with spare bits set, Z for W: ok
+the hash's last character another with spare bits clear, S for W: 5
+which doesn't match: ok

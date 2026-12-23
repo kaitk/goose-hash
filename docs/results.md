@@ -192,6 +192,29 @@ bench/run.sh
 GOOSE_HASH_PORTABLE=1 OPENSSL_ia32cap='~0x10000A0000000000:~0x20000128' bench/run.sh
 ```
 
+### bcrypt at cost 10, 12, and 14
+
+2026-12-23, package code at the commit that adds bcrypt, on `3e9aa38`, Linux in WSL2:
+Ubuntu 26.04.1, kernel 6.18.58.1-microsoft-standard-WSL2, Goose `v2026.6` (`052dc6f`),
+gcc 15.2.0 (Ubuntu 15.2.0-16ubuntu1) as `cc`, glibc 2.43, and Ubuntu's libxcrypt
+4.5.1 (`libcrypt1` 1:4.5.1-1). `OPENSSL=/usr bench/build.sh`, then `CASES="bcrypt-10
+bcrypt-12 bcrypt-14" RUNS=3 bench/run.sh`, run alone on the machine: 3 runs of 4 calls
+at cost 10 and of 1 call at 12 and 14, each checking an 8-byte password against its
+`$2b$` hash. `ref` checks the same hash with libxcrypt's `crypt_rn`. Load average was
+1.2 before the run and 0.2 after it.
+
+| Case | Library | ms a call, median | ms a call, best |
+|---|---|---:|---:|
+| `bcrypt-10` | goose | 44.6 | 44.5 |
+| `bcrypt-10` | libxcrypt | 42.3 | 41.9 |
+| `bcrypt-12` | goose | 177.0 | 176.4 |
+| `bcrypt-12` | libxcrypt | 169.9 | 169.5 |
+| `bcrypt-14` | goose | 714.2 | 712.2 |
+| `bcrypt-14` | libxcrypt | 678.6 | 677.7 |
+
+The package takes 1.04 to 1.05 of libxcrypt's time at each cost. A check at cost 14,
+Caddy's default, takes 0.71 s of one core.
+
 ### The package's side at `3cfe57b`, natively on Windows
 
 2026-10-19, package code at `3cfe57b`, in Git Bash. Each package cell is the median of

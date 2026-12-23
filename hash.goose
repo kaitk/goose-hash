@@ -1,10 +1,11 @@
 // The package's entry: SHA-1, SHA-256, HMAC-SHA-256, PBKDF2-HMAC-SHA-256,
-// scrypt, a constant-time compare, and the OS's secure random bytes. Bytes in,
-// digests out as fixed arrays.
+// scrypt, a bcrypt check, a constant-time compare, and the OS's secure random
+// bytes. Bytes in, digests out as fixed arrays.
 //
 // Nothing here branches on, or indexes memory with, the bytes it hashes or a
-// key: only lengths, which aren't secret, steer the code. scrypt's table is the
-// exception, by its design (scrypt.goose).
+// key: only lengths, which aren't secret, steer the code. scrypt's table and
+// Blowfish's S-boxes are the exceptions, by their design (scrypt.goose,
+// bcrypt.goose).
 namespace hash;
 
 import std;
@@ -13,6 +14,7 @@ import .sha256;
 import .hmac;
 import .random;
 import .scrypt;
+import .bcrypt;
 
 // Whether SHA-1 and SHA-256 run on the CPU's SHA instructions rather than on
 // the package's own rounds: true where the CPU has them, unless the

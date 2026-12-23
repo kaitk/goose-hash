@@ -8,9 +8,9 @@ are in [results](results.md).
 
 goose-hash is imported as `hash` and imports nothing but Goose's stdlib, so any Goose
 program can use it: goose-http for WebSocket's handshake, goose-postgres for
-SCRAM-SHA-256, and goose-rest for verifying a JWT. It holds hashes, MACs, and the OS's
-random bytes only. Ciphers, signatures, and key generation stay in OpenSSL, through
-goose-tls.
+SCRAM-SHA-256, goose-rest for verifying a JWT, and Waddle for checking basic auth's
+bcrypt hashes. It holds hashes, MACs, and the OS's random bytes only. Ciphers,
+signatures, and key generation stay in OpenSSL, through goose-tls.
 
 The functions are Goose, not bindings to OpenSSL. Three parts are in C, for what Goose
 can't reach yet: SHA-1's and SHA-256's compression function on the CPU's SHA
@@ -70,6 +70,11 @@ can be compared with `==` or sliced to a `u8[:]`.
   `scrypt_verify` would refuse abort, since nothing could verify the string.
 - `hash::scrypt_verify(password, phc) -> bool`: whether `password` is the one the PHC
   string `phc` was made from ([below](#scrypt)).
+- `hash::bcrypt_verify(password, stored) -> bool`: whether `password` is the one the
+  bcrypt hash `stored`, made elsewhere, was made from ([below](#bcrypt)). The package
+  makes no bcrypt hash.
+- `hash::bcrypt_cost(stored) -> i64`: the cost of a hash `bcrypt_verify` reads, 4 to
+  31, or -1 for any other string, so a caller can bound a check's time before it runs.
 - `hash::equal(a, b) -> bool`: whether two byte slices hold the same bytes, in a time
   that depends on their lengths only. Compare a received MAC with the expected one
   with it, not with `==`, which returns at the first difference.
@@ -215,18 +220,58 @@ limits, so every string it makes can be verified.
 The defaults, N = 2^16, r = 8, p = 2, are among OWASP's choices for scrypt: 64 MiB a
 hash, two passes over it.
 
+## bcrypt
+
+`bcrypt_verify` checks a password against a hash that another program made, such as
+Caddy's `caddy hash-password` or `htpasswd -B`; the package makes none, since bcrypt
+reads only 72 bytes of a password ([decisions](decisions.md)). It follows OpenBSD's
+`$2b$`: Blowfish's key schedule from the digits of pi, keyed with the password and its
+NUL repeated to 72 bytes and with the 16-byte salt; then 2^cost rounds that key it with
+the password, then with the salt; then `OrpheanBeholderScryDoubt` enciphered 64 times,
+of which 23 bytes are the hash. It writes those in bcrypt's base64 and compares them
+with the stored hash's 31 characters with `equal`.
+
+`bcrypt_cost` reads only `$2a$`, `$2b$`, or `$2y$`, two digits of cost from 04 to 31,
+`$`, and 53 characters of bcrypt's base64 (`./A-Za-z0-9`), 60 bytes in all. The salt's
+22nd character holds 4 bits past the salt, and the hash's 31st 2 bits past the hash;
+bcrypt writes them zero, and a string with any of them set is refused, as OpenBSD's
+check refuses it. `bcrypt_verify` is `false` for any string `bcrypt_cost` refuses, and
+for a password over 72 bytes or with a NUL in it, which bcrypt would cut and so take
+for a shorter password, before it derives anything.
+
+The three forms are one algorithm here. Most bcrypt implementations agree: OpenBSD's
+`$2a$` and `$2b$` for passwords under 255 bytes (OpenBSD refuses `$2y$`, which the
+package reads on purpose), Go's `x/crypto/bcrypt`, which writes `$2a$`, and
+crypt_blowfish's `$2y$`. crypt_blowfish's `$2a$`, in libxcrypt, PHP, and Apache's
+`htpasswd`, differs for a few passwords with `\xff` bytes: its 2011 safety measure,
+against collisions with hashes made with its old sign-extension bug, changes their
+hash, and those hashes don't verify here. That bug's own hashes are marked `$2x$`, which
+is refused.
+
+A check's time doubles with each step of the cost: about 45 ms at 10 and 0.7 s at 14 on
+a desktop core ([results](results.md#bcrypt-at-cost-10-12-and-14)), and days at 31.
+`bcrypt_verify` sets no limit of its own: a caller that takes a hash from a source it
+doesn't trust bounds `bcrypt_cost` first, and a server limits how many checks run at
+once. The check holds 4 KiB of state, on the stack, and `wipe` zeroes it, the key's
+words, and the hash computed before it returns; the block in the rounds stays in their
+stack frames, as Salsa20/8's working copy does in scrypt.
+
 ## No branch on secret data
 
 Nothing in the package branches on, or indexes memory with, the bytes it hashes or a
-key, except scrypt's table. Only lengths steer the code, and a length isn't treated
-as secret: `equal` returns `false` at once for slices of different lengths, and HMAC
-takes a different path for a key longer than 64 bytes.
+key, except scrypt's table and Blowfish's S-boxes. Only lengths steer the code, and a
+length isn't treated as secret: `equal` returns `false` at once for slices of
+different lengths, and HMAC takes a different path for a key longer than 64 bytes.
+`bcrypt_verify` returns `false` at once for a password over 72 bytes or with a NUL.
 
 ROMix's second loop reads the table at an index taken from the block it is mixing,
 which depends on the password. That's scrypt's design, the source of its memory
 hardness, and every implementation does it: a process that shares the CPU's caches
 could learn something of the access pattern
-([decisions](decisions.md)). `scrypt_verify` compares the key with `equal`.
+([decisions](decisions.md)). `scrypt_verify` compares the key with `equal`. Blowfish,
+and so bcrypt, reads its S-boxes at indexes taken from the block it enciphers, which
+depends on the password, for the same reason and with the same exposure;
+`bcrypt_verify` compares the hash with `equal`.
 
 `equal` ORs together the XOR of each pair of bytes and tests the result once, after
 the loop. Goose emits that loop to C as it is. Compiled with Apple clang 21 at `-O2`

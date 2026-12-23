@@ -1,15 +1,17 @@
 // Computes what each line of stdin asks for and prints it in hexadecimal, a
 // line per case, for scripts/against_python.py to check against Python's
-// hashlib and hmac. A line is an operation and its fields, separated by
-// spaces, each byte string in hexadecimal and "-" for an empty one:
+// hashlib and hmac, and libxcrypt's bcrypt. A line is an operation and its
+// fields, separated by spaces, each byte string in hexadecimal and "-" for an
+// empty one:
 //
 //   sha1 DATA                  sha256 DATA            hmac KEY DATA
 //   sha256-stream DATA CUTS    hmac-stream KEY DATA CUTS
 //   pbkdf2 PASSWORD SALT ITERATIONS LENGTH            equal A B
 //   scrypt PASSWORD SALT N R P LENGTH                 path
+//   bcrypt PASSWORD STORED
 //
 // CUTS is a comma-separated list of the offsets where the input is split
-// across update calls. equal prints 1 or 0. path prints which rounds SHA-1 and
+// across update calls. equal and bcrypt print 1 or 0. path prints which rounds SHA-1 and
 // SHA-256 run on: "instructions", the CPU's, or "portable", the package's own.
 import std;
 import os;
@@ -97,6 +99,8 @@ fn main() {
             dk.push_n(0, number(f[6]));
             hash::scrypt(dk, unhex(f[1]), unhex(f[2]), number(f[3]), number(f[4]), number(f[5]));
             emit(out, dk);
+        } else if op == "bcrypt" {
+            out.append(if hash::bcrypt_verify(unhex(f[1]), unhex(f[2])) { "1\n" } else { "0\n" });
         } else if op == "equal" {
             out.append(if hash::equal(unhex(f[1]), unhex(f[2])) { "1\n" } else { "0\n" });
         } else if op == "path" {

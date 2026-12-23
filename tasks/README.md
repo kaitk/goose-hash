@@ -56,4 +56,5 @@ goose-postgres's task 001 waited on, and task 004 put SHA-1 and SHA-256 on the C
 SHA instructions through a C shim, the largest part of the gap to OpenSSL. Task 005
 added `random_bytes`, from the OS's secure source through C, for goose-postgres's
 SCRAM client nonce. Task 006 added scrypt and its PHC string, for applications on
-Plod that store passwords.
+Plod that store passwords. Task 008 added a check of bcrypt hashes, for Waddle's basic
+auth.

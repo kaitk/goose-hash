@@ -1,17 +1,18 @@
 # goose-hash
 
 Cryptographic hashes for [Goose](https://github.com/aardappel/goose): SHA-1, SHA-256,
-HMAC-SHA-256, PBKDF2-HMAC-SHA-256, scrypt for stored passwords, a constant-time
-compare, and secure random bytes from the OS, bytes in and digests out. Goose, with
-no other package, and small C shims, until Goose can do what they do. One runs SHA-1
-and SHA-256 on the CPU's SHA instructions on ARMv8 and x86-64, and elsewhere the
-package's own Goose rounds run; one reads the OS's secure random source; and one
-zeroes scrypt's buffers with stores the C compiler keeps
+HMAC-SHA-256, PBKDF2-HMAC-SHA-256, scrypt for stored passwords, a check of bcrypt
+hashes made elsewhere, a constant-time compare, and secure random bytes from the OS,
+bytes in and digests out. Goose, with no other package, and small C shims, until
+Goose can do what they do. One runs SHA-1 and SHA-256 on the CPU's SHA instructions on
+ARMv8 and x86-64, and elsewhere the package's own Goose rounds run; one reads the OS's
+secure random source; and one zeroes scrypt's and bcrypt's buffers with stores the C
+compiler keeps
 ([architecture](docs/architecture.md)). Goose's stdlib has `base64` and `json`, and
 `hash` for dictionaries, but no cryptographic hash. Its users are goose-http's
 WebSocket handshake (SHA-1), goose-postgres's SCRAM-SHA-256 login (PBKDF2, HMAC, and
-the client nonce), a JWT verifier in goose-rest (HMAC-SHA-256), and applications on
-Plod that store passwords (scrypt).
+the client nonce), a JWT verifier in goose-rest (HMAC-SHA-256), applications on
+Plod that store passwords (scrypt), and Waddle's basic auth (bcrypt).
 
 It holds hashes, MACs, and the OS's random bytes only: ciphers, signatures, and key
 generation are OpenSSL's, through goose-tls ([decisions](docs/decisions.md)).
@@ -27,6 +28,7 @@ generation are OpenSSL's, through goose-tls ([decisions](docs/decisions.md)).
 | 🟢 | HMAC-SHA-256 | One-shot, and streaming from a keyed state that can be copied. |
 | 🟢 | PBKDF2-HMAC-SHA-256 | Any output length. For SCRAM-SHA-256. |
 | 🟢 | scrypt | RFC 7914, any parameters it allows, and a password's hash as a PHC string, made and verified. |
+| 🟢 | bcrypt | Checked, never made: `$2a$`, `$2b$`, and `$2y$` hashes, as OpenBSD's `$2b$`, for passwords up to 72 bytes. |
 | 🟢 | Constant-time compare | For checking a MAC. |
 | 🟢 | Secure random bytes | From the OS's source, through C: `getentropy` on macOS and Linux, `BCryptGenRandom` on Windows. For a nonce, such as SCRAM's. Aborts rather than return weaker bytes. |
 | 🟢 | The CPU's SHA instructions | ARMv8's and x86-64's SHA-NI, through C, where the CPU has them; the Goose rounds elsewhere. `hash::sha_instructions()` says which run. |
@@ -36,8 +38,9 @@ generation are OpenSSL's, through goose-tls ([decisions](docs/decisions.md)).
 | 🔴 | SHA-1 streaming, SHA-384, SHA-512, HMAC-SHA-1 | No user needs them yet. |
 
 Every function is checked against the published test vectors (NIST's examples, RFC
-4231, RFC 7914, and RFC 6455's handshake) and against Python's `hashlib` and `hmac` on
-random inputs, on the SHA instructions and on the Goose rounds
+4231, RFC 7914, RFC 6455's handshake, and Openwall's and OpenBSD's bcrypt hashes) and
+against Python's `hashlib` and `hmac`, and libxcrypt's bcrypt, on random inputs, on
+the SHA instructions and on the Goose rounds
 ([development](docs/development.md#test)).
 
 ## Quick start
@@ -71,6 +74,10 @@ fn main() {
     var stored: u8[>..] = [];                          // $scrypt$ln=16,r=8,p=2$...
     hash::scrypt_hash(stored, "correct horse");
     assert(hash::scrypt_verify("correct horse", stored));
+
+    let made = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
+    assert(hash::bcrypt_cost(made) == 5);              // bound it before checking
+    assert(hash::bcrypt_verify("U*U", made));
 }
 ```
 
@@ -114,6 +121,14 @@ function's contract.
   asking for a table over 256 MiB, blocks over 16 MiB, or over 1 GiB of work, is
   `false`, before anything is derived. That bounds one call; limit how many run at
   once.
+- `hash::bcrypt_verify(password, stored) -> bool`: whether `password` matches a
+  bcrypt hash made elsewhere, `$2a$`, `$2b$`, or `$2y$`, compared in constant time.
+  A malformed string, `$2x$`, or a password over 72 bytes or with a NUL, which bcrypt
+  would cut, is `false`. Its time doubles with each step of the cost, about 0.7 s at
+  14 ([results](docs/results.md#bcrypt-at-cost-10-12-and-14)), and nothing bounds it.
+- `hash::bcrypt_cost(stored) -> i64`: a hash's cost, 4 to 31, or -1 for a string
+  `bcrypt_verify` refuses: bound the cost with it before checking a hash from a
+  source you don't trust.
 - `hash::equal(a, b) -> bool`: compares two byte slices in a time that depends only on
   their lengths. Check a MAC with it, not with `==`.
 - `hash::wipe(s)`: zeroes a `u8[:]` or `u32[:]` slice with stores the C compiler
@@ -147,15 +162,18 @@ median of 10 runs[^1]:
 
 scrypt at `scrypt_hash`'s defaults, N = 2^16, r = 8, p = 2, took 255 ms a hash against
 OpenSSL's 329 ms, on the same machine under macOS 27.3 with Goose `v2026.6`
-([results](docs/results.md#scrypt-at-n--216-r--8-p--2)).
+([results](docs/results.md#scrypt-at-n--216-r--8-p--2)). A bcrypt check took 1.04 to
+1.05 times libxcrypt's time at cost 10, 12, and 14, 0.71 s at 14, on a Ryzen 7 5800X3D
+in WSL2 ([results](docs/results.md#bcrypt-at-cost-10-12-and-14)).
 
 ## Credits
 
 The C shim's rounds on the SHA instructions follow Jeffrey Walton's SHA-Intrinsics,
 which is in the public domain. The Goose code implements FIPS 180-4, RFC 2104, RFC
-8018, and RFC 7914 from their text, and is tested with NIST's, RFC 4231's, RFC
-7914's, and RFC 6455's vectors; [docs/credits.md](docs/credits.md) names what it
-takes from each.
+8018, and RFC 7914 from their text, and bcrypt from Provos and Mazières' paper as
+OpenBSD has it, and is tested with NIST's, RFC 4231's, RFC 7914's, and RFC 6455's
+vectors, and Openwall's and OpenBSD's bcrypt hashes; [docs/credits.md](docs/credits.md)
+names what it takes from each.
 
 ## Layout
 
@@ -171,9 +189,11 @@ sha256.goose   SHA-256, one-shot and streaming
 hmac.goose     HMAC-SHA-256 and PBKDF2-HMAC-SHA-256
 random.goose   random_bytes
 scrypt.goose   scrypt, and its PHC string
+bcrypt.goose   bcrypt's check, and Blowfish's key schedule
 test/          unit tests, and digest.goose, which scripts/against_python.py drives
 scripts/       the Goose pin and test scripts
-bench/         the Goose benchmark, the C one for OpenSSL's libcrypto, and scripts
+bench/         the Goose benchmark, the C one for OpenSSL's libcrypto and
+               libxcrypt's bcrypt, and scripts
 docs/          architecture, decisions, development setup, results, Goose findings,
                credits
 tasks/         task tracking (tasks/README.md)

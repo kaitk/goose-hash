@@ -20,7 +20,9 @@ out=$root/build/bench
 mkdir -p "$out"
 
 "$goose" build ${CC:+--cc "$CC"} -o "$out/bench" "$root/bench/bench.goose"
-"$cc" -O2 -o "$out/ref" "$root/bench/ref.c" -I"$OPENSSL/include" -L"$OPENSSL/lib" -lcrypto
+# dlopen, for libxcrypt, is in libdl before glibc 2.34.
+case $(uname -s) in Linux) dl=-ldl ;; *) dl= ;; esac
+"$cc" -O2 -o "$out/ref" "$root/bench/ref.c" -I"$OPENSSL/include" -L"$OPENSSL/lib" -lcrypto $dl
 ln -sf "$OPENSSL/bin/openssl" "$out/openssl"
 
 echo "built $out with Goose $(goose_version), $("$out/openssl" version), $("$cc" --version | head -n 1)"
